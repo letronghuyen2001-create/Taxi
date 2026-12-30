@@ -1904,79 +1904,138 @@ renderHist = function(){
   }
 };
 renderHist();
-// === PHÂN LOẠI 3 DỊCH VỤ TRONG DOANH THU: [BAO XE] • [XE GHÉP] • [ĐỒNG HỒ GPS] ===
-let histFilter = 'all';
+function openTierConfig(){
+  document.getElementById('extraModal').classList.remove('open');
+  document.getElementById('uiDlgT').textContent = '🏆 Cài Đặt Mốc & Giảm Giá Từng Bậc';
+  document.getElementById('uiDlgM').innerHTML = `<div style="text-align:left;font-size:11px;max-height:55vh;overflow-y:auto"><div style="background:#f1f5f9;padding:8px;border-radius:8px;margin-bottom:8px"><b style="color:#334155">🥈 HẠNG BẠC</b><div style="display:flex;gap:6px;margin-top:4px"><div style="flex:1"><label>Từ chuyến:</label><input id="tSMin" type="number" value="${tierCfg.silver.min}" style="width:100%;padding:6px;border:1px solid #cbd5e1;border-radius:6px"></div><div style="flex:1"><label>Giảm ghép:</label><input id="tSGhep" type="number" value="${tierCfg.silver.ghep}" style="width:100%;padding:6px;border:1px solid #cbd5e1;border-radius:6px"></div><div style="flex:1"><label>Giảm bao:</label><input id="tSBao" type="number" value="${tierCfg.silver.bao}" style="width:100%;padding:6px;border:1px solid #cbd5e1;border-radius:6px"></div></div></div><div style="background:#fef3c7;padding:8px;border-radius:8px;margin-bottom:8px"><b style="color:#b45309">🥇 HẠNG VÀNG</b><div style="display:flex;gap:6px;margin-top:4px"><div style="flex:1"><label>Từ chuyến:</label><input id="tGMin" type="number" value="${tierCfg.gold.min}" style="width:100%;padding:6px;border:1px solid #f59e0b;border-radius:6px"></div><div style="flex:1"><label>Giảm ghép:</label><input id="tGGhep" type="number" value="${tierCfg.gold.ghep}" style="width:100%;padding:6px;border:1px solid #f59e0b;border-radius:6px"></div><div style="flex:1"><label>Giảm bao:</label><input id="tGBao" type="number" value="${tierCfg.gold.bao}" style="width:100%;padding:6px;border:1px solid #f59e0b;border-radius:6px"></div></div></div><div style="background:#e0f2fe;padding:8px;border-radius:8px"><b style="color:#0369a1">💎 HẠNG KIM CƯƠNG</b><div style="display:flex;gap:6px;margin-top:4px"><div style="flex:1"><label>Từ chuyến:</label><input id="tDMin" type="number" value="${tierCfg.diamond.min}" style="width:100%;padding:6px;border:1px solid #38bdf8;border-radius:6px"></div><div style="flex:1"><label>Giảm ghép:</label><input id="tDGhep" type="number" value="${tierCfg.diamond.ghep}" style="width:100%;padding:6px;border:1px solid #38bdf8;border-radius:6px"></div><div style="flex:1"><label>Giảm bao:</label><input id="tDBao" type="number" value="${tierCfg.diamond.bao}" style="width:100%;padding:6px;border:1px solid #38bdf8;border-radius:6px"></div></div></div></div>`;
+  document.getElementById('uiDlgB').innerHTML = `<button class="btn btn-o" style="padding:8px 14px" onclick="document.getElementById('uiDlg').classList.remove('open')">Huỷ</button><button id="tSaveBtn" class="btn btn-s" style="padding:8px 18px">Lưu bảng hạng</button>`;
+  document.getElementById('tSaveBtn').onclick = () => {
+    tierCfg = {
+      silver:  { min: parseInt(document.getElementById('tSMin').value)||3,  ghep: parseFloat(document.getElementById('tSGhep').value)||0, bao: parseFloat(document.getElementById('tSBao').value)||0 },
+      gold:    { min: parseInt(document.getElementById('tGMin').value)||6,  ghep: parseFloat(document.getElementById('tGGhep').value)||0, bao: parseFloat(document.getElementById('tGBao').value)||0 },
+      diamond: { min: parseInt(document.getElementById('tDMin').value)||10, ghep: parseFloat(document.getElementById('tDGhep').value)||0, bao: parseFloat(document.getElementById('tDBao').value)||0 }
+    };
+    localStorage.setItem('tx_tiers', JSON.stringify(tierCfg));
+    document.getElementById('uiDlg').classList.remove('open');
+    openSavedCustModal();
+  };
+  document.getElementById('uiDlg').classList.add('open');
+}
+// === TRỌN BỘ PHÂN HẠNG KHÁCH HÀNG 4 CẤP ĐỘ: MỚI -> BẠC -> VÀNG -> KIM CƯƠNG ===
+let tierCfg = JSON.parse(localStorage.getItem('tx_tiers') || JSON.stringify({
+  silver:  { min: 3,  ghep: 30000, bao: 50000 },
+  gold:    { min: 6,  ghep: 50000, bao: 100000 },
+  diamond: { min: 10, ghep: 80000, bao: 150000 }
+}));
 
-function setHistFilter(f){
-  histFilter = f;
-  renderHist();
+function getCustomerTier(completedTrips){
+  const nextTrip = (completedTrips || 0) + 1;
+  if(nextTrip >= tierCfg.diamond.min) return { code:'diamond', name:'💎 Kim Cương', bg:'#e0f2fe', col:'#0369a1', bd:'#38bdf8', ghep:tierCfg.diamond.ghep, bao:tierCfg.diamond.bao, nextMsg:'Đã đạt hạng cao nhất!' };
+  if(nextTrip >= tierCfg.gold.min)    return { code:'gold',    name:'🥇 Hạng Vàng', bg:'#fef3c7', col:'#b45309', bd:'#f59e0b', ghep:tierCfg.gold.ghep,    bao:tierCfg.gold.bao,    nextMsg:`Còn ${tierCfg.diamond.min - nextTrip} chuyến lên 💎 Kim Cương` };
+  if(nextTrip >= tierCfg.silver.min)  return { code:'silver',  name:'🥈 Hạng Bạc',  bg:'#f1f5f9', col:'#334155', bd:'#94a3b8', ghep:tierCfg.silver.ghep,  bao:tierCfg.silver.bao,  nextMsg:`Còn ${tierCfg.gold.min - nextTrip} chuyến lên 🥇 Hạng Vàng` };
+  return { code:'new', name:'🌱 Thành viên', bg:'#f8fafc', col:'#64748b', bd:'#e2e8f0', ghep:0, bao:0, nextMsg:`Còn ${tierCfg.silver.min - nextTrip} chuyến lên 🥈 Hạng Bạc` };
 }
 
-// 1. Nâng cấp nút Kết thúc cuốc ở tab Đồng hồ GPS: cho nhập tên khách (tùy chọn) & gắn nhãn [Đồng hồ GPS]
-endT = function(){
-  const f = calcFare(tKm, Math.floor(wSec/60));
-  appPrompt('⏱️ Chốt Cuốc Đồng Hồ GPS', `Tổng tiền: <b>${f.toLocaleString('vi-VN')}đ</b> (${tKm.toFixed(1)} km).<br>Nhập tên khách (để trống nếu khách vẫy):`, '', (cname) => {
-    clearInterval(wTmr);
-    const label = (cname && cname.trim()) ? `Khách ${cname.trim()}` : 'Khách lẻ';
-    hist.unshift({
-      id: Date.now(),
-      t: 'in',
-      svc: 'meter',
-      time: new Date().toLocaleTimeString('vi-VN',{hour:'2-digit',minute:'2-digit'})+' '+new Date().toLocaleDateString('vi-VN'),
-      desc: `${label} (${tKm.toFixed(1)} km) • [Đồng hồ GPS]`,
-      amt: f,
-      _tagged: true
-    });
-    localStorage.setItem('tx_hist', JSON.stringify(hist));
-    st = 'IDLE';
-    document.getElementById('stxt').textContent = `✅ Đã chốt: ${f.toLocaleString('vi-VN')}đ`;
-    renCtrl();
-    renderHist();
+rememberCustomer = function(p){
+  if(!p || !p.name) return;
+  const cleanPh = (p.phone || '').replace(/\s+/g,'');
+  const exist = savedCustomers.find(x => (cleanPh && x.phone === cleanPh) || (!cleanPh && x.name === p.name));
+  const curTrips = exist ? (exist.trips || 0) : 0;
+  savedCustomers = savedCustomers.filter(x => !((cleanPh && x.phone === cleanPh) || (!cleanPh && x.name === p.name)));
+  savedCustomers.unshift({
+    name: p.name,
+    phone: cleanPh,
+    trips: curTrips,
+    pickTxt: p.pickTxt,
+    pickC: p.pickC,
+    dropTxt: p.drops[0]?.txt || '',
+    dropC: p.drops[0]?.c || null
   });
-  const inp = document.getElementById('uiPromptInp');
-  if(inp){ inp.type = 'text'; inp.placeholder = 'VD: Khách Đăng (hoặc bỏ trống)'; }
+  if(savedCustomers.length > 60) savedCustomers.pop();
+  localStorage.setItem('tx_custs', JSON.stringify(savedCustomers));
 };
 
-// 2. Tự động gắn nhãn [Bao xe] hoặc [Xe ghép] + thanh lọc 4 nhóm dịch vụ trong Sổ Doanh Thu
-const _svcOrigRenderHist = renderHist;
-renderHist = function(){
-  if(hist.length > 0 && !hist[0]._tagged && hist[0].t === 'in' && hist[0].desc.startsWith('Khách ')){
-    const svcTag = (typeof tripMode !== 'undefined' && tripMode === 'bao') ? ' • [Bao xe]' : ' • [Xe ghép]';
-    const payTag = (typeof payMethod !== 'undefined' && payMethod === 'qr') ? ' • [Chuyển khoản]' : ((typeof payMethod !== 'undefined' && payMethod === 'debt') ? ' • [⚠️ Khách nợ]' : ' • [Tiền mặt]');
-    hist[0].svc = (typeof tripMode !== 'undefined' && tripMode === 'bao') ? 'bao' : 'ghep';
-    hist[0].desc += svcTag + payTag;
-    hist[0]._tagged = true;
-    localStorage.setItem('tx_hist', JSON.stringify(hist));
+document.addEventListener('pointerup', () => {
+  setTimeout(() => {
+    if(hist.length > 0 && hist[0]._vipCounted !== hist[0].id && hist[0].t === 'in' && hist[0].desc.startsWith('Khách ')){
+      hist[0]._vipCounted = hist[0].id;
+      localStorage.setItem('tx_hist', JSON.stringify(hist));
+      const rawName = hist[0].desc.split(' (')[0].replace('Khách ','').trim();
+      const c = savedCustomers.find(x => x.name === rawName);
+      if(c){
+        const oldTier = getCustomerTier(c.trips || 0).code;
+        c.trips = (c.trips || 0) + 1;
+        localStorage.setItem('tx_custs', JSON.stringify(savedCustomers));
+        const newTier = getCustomerTier(c.trips);
+        if(newTier.code !== oldTier){
+          setTimeout(() => appAlert('🎉 Chúc Mừng Thăng Hạng Thành Viên!', `Khách <b>${c.name}</b> vừa hoàn thành chuyến thứ <b>${c.trips}</b> và chính thức thăng lên <b>${newTier.name}</b>!<br>Từ chuyến sau tự động giảm <b>${(newTier.ghep/1000)}k</b> (Xe ghép) / <b>${(newTier.bao/1000)}k</b> (Bao xe).`), 500);
+        }
+      }
+    }
+  }, 200);
+});
+
+document.addEventListener('click', (e) => {
+  const btn = e.target.closest('button');
+  if(btn && btn.textContent.includes('LƯU VÀO LỘ TRÌNH')){
+    setTimeout(() => {
+      if(pax.length > 0){
+        const newest = pax.reduce((a,b) => a.id > b.id ? a : b);
+        const cleanPh = (newest.phone || '').replace(/\s+/g,'');
+        const c = savedCustomers.find(x => (cleanPh && x.phone === cleanPh) || x.name === newest.name);
+        const completed = c ? (c.trips || 0) : 0;
+        const tier = getCustomerTier(completed);
+        if(tier.code !== 'new' && !newest._vipApplied){
+          newest._vipApplied = true;
+          const d = newest.drops[0];
+          if(d && d.km != null){
+            const mode = newest.mode || tripMode;
+            const botFee = (d.bots||[]).reduce((s,b)=>s+(Number(b.f)||0),0);
+            const baseTot = mode === 'ghep' ? calcShareFare(d.km) : (calcFare(d.km) + botFee);
+            const disc = mode === 'ghep' ? tier.ghep : tier.bao;
+            d.customFare = Math.max(0, baseTot - disc);
+            localStorage.setItem('tx_pax', JSON.stringify(pax));
+            renderPax();
+            appAlert(`${tier.name} • Lần đi thứ ${completed + 1}`, `Khách <b>${newest.name}</b> thuộc <b>${tier.name}</b>!<br>Đã tự động giảm <b>${disc.toLocaleString('vi-VN')}đ</b> (còn <b>${d.customFare.toLocaleString('vi-VN')}đ</b>).`);
+          }
+        }
+      }
+    }, 650);
   }
+});
 
-  _svcOrigRenderHist();
-
-  const hlist = document.getElementById('hlist');
-  if(!hlist) return;
-
-  // Chèn thanh lọc dịch vụ ngay trên danh sách thu chi
-  const filterBar = `<div style="display:flex;gap:5px;margin-bottom:10px;overflow-x:auto;padding-bottom:2px">
-    <button onclick="setHistFilter('all')" style="flex:1;padding:7px 6px;border-radius:9px;border:none;font-size:11px;font-weight:700;cursor:pointer;white-space:nowrap;background:${histFilter==='all'?'#0f172a':'#e2e8f0'};color:${histFilter==='all'?'#fff':'#475569'}">Tất cả</button>
-    <button onclick="setHistFilter('bao')" style="flex:1;padding:7px 6px;border-radius:9px;border:none;font-size:11px;font-weight:700;cursor:pointer;white-space:nowrap;background:${histFilter==='bao'?'#00b14f':'#e2e8f0'};color:${histFilter==='bao'?'#fff':'#475569'}">🚖 Bao xe</button>
-    <button onclick="setHistFilter('ghep')" style="flex:1;padding:7px 6px;border-radius:9px;border:none;font-size:11px;font-weight:700;cursor:pointer;white-space:nowrap;background:${histFilter==='ghep'?'#0284c7':'#e2e8f0'};color:${histFilter==='ghep'?'#fff':'#475569'}">👥 Xe ghép</button>
-    <button onclick="setHistFilter('meter')" style="flex:1;padding:7px 6px;border-radius:9px;border:none;font-size:11px;font-weight:700;cursor:pointer;white-space:nowrap;background:${histFilter==='meter'?'#d97706':'#e2e8f0'};color:${histFilter==='meter'?'#fff':'#475569'}">⏱️ Đồng hồ</button>
-  </div>`;
-
-  if(histFilter !== 'all'){
-    const filtered = hist.filter(h => {
-      if(h.t !== 'in') return false;
-      if(histFilter === 'bao') return h.svc === 'bao' || h.desc.includes('[Bao xe]');
-      if(histFilter === 'ghep') return h.svc === 'ghep' || h.desc.includes('[Xe ghép]');
-      if(histFilter === 'meter') return h.svc === 'meter' || h.desc.includes('[Đồng hồ');
-      return true;
-    });
-    const subTot = filtered.reduce((s,x)=>s+x.amt, 0);
-    hlist.innerHTML = filterBar + `<div style="background:#f0fdf4;border:1px solid #bbf7d0;border-radius:10px;padding:8px 12px;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center"><span style="font-size:12px;font-weight:700;color:#166534">Tổng thu nhóm này (${filtered.length} chuyến):</span><b style="font-size:14px;color:#00b14f">+${subTot.toLocaleString('vi-VN')}đ</b></div>` + (filtered.length ? filtered.map(h=>`<div class="hitem in"><div><small style="color:var(--m)">${h.time}</small><div style="font-weight:700;font-size:13px">${h.desc}</div></div><b style="color:var(--p)">+${h.amt.toLocaleString('vi-VN')}đ</b></div>`).join('') : '<p style="text-align:center;color:var(--m);padding:16px">Chưa có chuyến nào thuộc dịch vụ này</p>');
-  } else {
-    hlist.innerHTML = filterBar + hlist.innerHTML;
+openSavedCustModal = function(){
+  if(!savedCustomers.length){
+    appAlert('👥 Danh Bạ Hạng Thành Viên', 'Chưa có khách nào. Hệ thống sẽ tự động tích chuyến và nâng hạng (Bạc -> Vàng -> Kim Cương) sau mỗi chuyến đi!');
+    return;
   }
+  document.getElementById('exTitle').textContent = '👥 Danh Bạ & Hạng Thành Viên';
+  const headerHtml = `<div style="background:#f8fafc;border:1px solid #cbd5e1;border-radius:12px;padding:10px;margin-bottom:10px"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><b style="font-size:12px;color:#0f172a">🏆 Bảng ưu đãi nâng hạng tự động:</b><button onclick="openTierConfig()" style="border:none;background:#0f172a;color:#fff;padding:4px 9px;border-radius:7px;font-size:11px;font-weight:700;cursor:pointer">⚙️ Cài đặt bậc</button></div><div style="font-size:11px;color:#334155;line-height:1.5">• <b>🥈 Bạc</b> (từ chuyến ${tierCfg.silver.min}): Giảm <b>${tierCfg.silver.ghep/1000}k</b> ghép / <b>${tierCfg.silver.bao/1000}k</b> bao<br>• <b>🥇 Vàng</b> (từ chuyến ${tierCfg.gold.min}): Giảm <b>${tierCfg.gold.ghep/1000}k</b> ghép / <b>${tierCfg.gold.bao/1000}k</b> bao<br>• <b>💎 Kim Cương</b> (từ chuyến ${tierCfg.diamond.min}): Giảm <b>${tierCfg.diamond.ghep/1000}k</b> ghép / <b>${tierCfg.diamond.bao/1000}k</b> bao</div></div>`;
+  document.getElementById('exBody').innerHTML = headerHtml + savedCustomers.map((c, idx) => {
+    const t = c.trips || 0;
+    const tier = getCustomerTier(t);
+    return `<div style="background:#fff;border:1.5px solid ${tier.bd};border-radius:12px;padding:10px;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;gap:8px"><div onclick="fillCustomer(${idx})" style="flex:1;cursor:pointer"><div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap"><b style="font-size:14px;color:var(--t)">${c.name}</b><span style="background:${tier.bg};color:${tier.col};border:1px solid ${tier.bd};padding:2px 7px;border-radius:6px;font-size:10px;font-weight:800">${tier.name}</span></div><div style="font-size:11px;color:#475569;margin-top:3px">Đã đi <b>${t}</b> chuyến • <span style="color:#0284c7;font-weight:600">${tier.nextMsg}</span></div>${c.phone?`<div style="font-size:11px;color:#0f172a;margin-top:2px">📞 ${c.phone}</div>`:''}<div style="font-size:11px;color:var(--m);margin-top:2px">🟢 ${c.pickTxt}</div></div><button onclick="fillCustomer(${idx})" class="sbtn" style="background:var(--p);color:#fff;padding:8px 12px;border-radius:8px;font-size:12px;font-weight:700">Chọn</button></div>`;
+  }).join('');
+  document.getElementById('extraModal').classList.add('open');
 };
-renderHist();
+
+function openTierConfig(){
+  document.getElementById('extraModal').classList.remove('open');
+  document.getElementById('uiDlgT').textContent = '🏆 Cài Đặt Mốc & Giảm Giá Từng Bậc';
+  document.getElementById('uiDlgM').innerHTML = `<div style="text-align:left;font-size:11px;max-height:55vh;overflow-y:auto"><div style="background:#f1f5f9;padding:8px;border-radius:8px;margin-bottom:8px"><b style="color:#334155">🥈 HẠNG BẠC</b><div style="display:flex;gap:6px;margin-top:4px"><div style="flex:1"><label>Từ chuyến:</label><input id="tSMin" type="number" value="${tierCfg.silver.min}" style="width:100%;padding:6px;border:1px solid #cbd5e1;border-radius:6px"></div><div style="flex:1"><label>Giảm ghép:</label><input id="tSGhep" type="number" value="${tierCfg.silver.ghep}" style="width:100%;padding:6px;border:1px solid #cbd5e1;border-radius:6px"></div><div style="flex:1"><label>Giảm bao:</label><input id="tSBao" type="number" value="${tierCfg.silver.bao}" style="width:100%;padding:6px;border:1px solid #cbd5e1;border-radius:6px"></div></div></div><div style="background:#fef3c7;padding:8px;border-radius:8px;margin-bottom:8px"><b style="color:#b45309">🥇 HẠNG VÀNG</b><div style="display:flex;gap:6px;margin-top:4px"><div style="flex:1"><label>Từ chuyến:</label><input id="tGMin" type="number" value="${tierCfg.gold.min}" style="width:100%;padding:6px;border:1px solid #f59e0b;border-radius:6px"></div><div style="flex:1"><label>Giảm ghép:</label><input id="tGGhep" type="number" value="${tierCfg.gold.ghep}" style="width:100%;padding:6px;border:1px solid #f59e0b;border-radius:6px"></div><div style="flex:1"><label>Giảm bao:</label><input id="tGBao" type="number" value="${tierCfg.gold.bao}" style="width:100%;padding:6px;border:1px solid #f59e0b;border-radius:6px"></div></div></div><div style="background:#e0f2fe;padding:8px;border-radius:8px"><b style="color:#0369a1">💎 HẠNG KIM CƯƠNG</b><div style="display:flex;gap:6px;margin-top:4px"><div style="flex:1"><label>Từ chuyến:</label><input id="tDMin" type="number" value="${tierCfg.diamond.min}" style="width:100%;padding:6px;border:1px solid #38bdf8;border-radius:6px"></div><div style="flex:1"><label>Giảm ghép:</label><input id="tDGhep" type="number" value="${tierCfg.diamond.ghep}" style="width:100%;padding:6px;border:1px solid #38bdf8;border-radius:6px"></div><div style="flex:1"><label>Giảm bao:</label><input id="tDBao" type="number" value="${tierCfg.diamond.bao}" style="width:100%;padding:6px;border:1px solid #38bdf8;border-radius:6px"></div></div></div></div>`;
+  document.getElementById('uiDlgB').innerHTML = `<button class="btn btn-o" style="padding:8px 14px" onclick="document.getElementById('uiDlg').classList.remove('open')">Huỷ</button><button id="tSaveBtn" class="btn btn-s" style="padding:8px 18px">Lưu bảng hạng</button>`;
+  document.getElementById('tSaveBtn').onclick = () => {
+    tierCfg = {
+    silver:  { min: parseInt(document.getElementById('tSMin').value)||3,  ghep: parseFloat(document.getElementById('tSGhep').value)||0, bao: parseFloat(document.getElementById('tSBao').value)||0 },
+      gold:    { min: parseInt(document.getElementById('tGMin').value)||6,  ghep: parseFloat(document.getElementById('tGGhep').value)||0, bao: parseFloat(document.getElementById('tGBao').value)||0 },
+      diamond: { min: parseInt(document.getElementById('tDMin').value)||10, ghep: parseFloat(document.getElementById('tDGhep').value)||0, bao: parseFloat(document.getElementById('tDBao').value)||0 }
+    };
+    localStorage.setItem('tx_tiers', JSON.stringify(tierCfg));
+    document.getElementById('uiDlg').classList.remove('open');
+    openSavedCustModal();
+  };
+  document.getElementById('uiDlg').classList.add('open');
+}
 </script>
 <div id="dropModal" class="modal" style="justify-content:flex-end;background:rgba(0,0,0,.6)">
   <div style="background:#fff;border-top-left-radius:24px;border-top-right-radius:24px;padding:18px 16px 24px">
