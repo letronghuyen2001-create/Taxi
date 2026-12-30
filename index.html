@@ -1094,6 +1094,412 @@ openSavedCustModal = function(){
     }
   });
 };
+addPax = async function(){
+  var nm = document.getElementById('pname').value.trim();
+  var ph = document.getElementById('pphone').value.trim().replace(/\s+/g,'');
+  var pCode = document.getElementById('paxPromoInp') ? document.getElementById('paxPromoInp').value.trim().toUpperCase() : '';
+  var foundP = promos.find(function(x){ return x.code === pCode; });
+  var ex = savedCustomers.find(function(x){ return (ph && x.phone===ph) || (nm && x.name===nm); });
+  var tr = getTier(ex ? ex.trips : 0);
+  var vipDisc = tripMode === 'ghep' ? tr.ghep : tr.bao;
+  var promoDisc = foundP ? foundP.val : 0;
+
+  await _origAddPax();
+
+  if(pax.length && (vipDisc > 0 || promoDisc > 0)){
+    var lastP = pax[pax.length - 1];
+    var botFee = (lastP.bots || []).reduce(function(s,b){ return s + b.f; }, 0);
+    var baseFare = lastP.mode === 'ghep' ? calcShareFare(lastP.km || 0) : (calcFare(lastP.km || 0) + botFee);
+    var bestDisc = Math.max(vipDisc, promoDisc);
+    lastP.customFare = Math.max(0, baseFare - bestDisc);
+    setStore('tx_pax', pax);
+    renderPax();
+
+    var reason = (promoDisc > vipDisc)
+      ? ('Dùng mã <b>' + foundP.code + ' (-' + promoDisc.toLocaleString('vi-VN') + 'đ)</b> vì cao hơn ưu đãi ' + tr.name + '.<br><i>💡 Khách giữ lại quyền lợi VIP cho chuyến sau!</i>')
+      : ('Áp dụng ưu đãi <b>' + tr.name + ' (-' + vipDisc.toLocaleString('vi-VN') + 'đ)</b>' + (foundP ? ' (cao hơn mã ' + foundP.code + ', khách giữ lại mã dùng chuyến sau nhé!).' : '.'));
+    appAlert('⚖️ Tối Ưu Ưu Đãi (Không Cộng Dồn)', 'Đã giảm <b>' + bestDisc.toLocaleString('vi-VN') + 'đ</b> cho khách <b>' + lastP.name + '</b>.<br>' + reason);
+  }
+  if(document.getElementById('paxPromoInp')) document.getElementById('paxPromoInp').value = '';
+};
+var _origOpenDrop = openDrop;
+openDrop = function(id, amt){
+  _origOpenDrop(id, amt);
+  var mb = document.querySelector('#dropModal .mbody');
+  if(mb) mb.style.padding = '12px 14px 20px';
+  var btn = document.getElementById('dmConfirmBtn');
+  if(btn){
+    btn.onclick = function(){
+      var a = parseFloat(document.getElementById('dmAmt').value.replace(/\D/g,'')) || 0;
+      if(payMethod === 'cash' && a > 0){
+        var gStr = document.getElementById('dmGiven') ? document.getElementById('dmGiven').value.replace(/\D/g,'') : '';
+        if(!gStr) return appAlert('💵 Thiếu Tiền Khách Đưa', 'Vui lòng nhập <b>Số tiền khách đưa</b> (hoặc bấm <b>Trả đủ</b>) trước khi hoàn thành chuyến!');
+        var gv = Number(gStr);
+        if(gv < a) return appAlert('⚠️ Khách Đưa Thiếu Tiền', 'Khách còn đưa thiếu <b>' + (a - gv).toLocaleString('vi-VN') + 'đ</b>. Vui lòng kiểm tra lại!');
+      }
+      confirmDrop();
+    };
+  }
+};
+var _origOpenDrop2 = openDrop;
+openDrop = function(id, amt){
+  _origOpenDrop2(id, amt);
+  var selP = document.querySelector('#paySuiteBox select');
+  if(selP){
+    selP.onchange = function(){
+      var d = parseFloat(selP.value) || 0;
+      var maxAllowed = Math.floor((amt * 0.5) / 1000) * 1000;
+      var actualDisc = d > 0 ? Math.min(d, maxAllowed) : 0;
+      var newA = Math.max(0, amt - actualDisc);
+      document.getElementById('dmAmt').value = newA.toLocaleString('vi-VN');
+      if(payMethod === 'qr') setPay('qr'); else calcChange();
+      if(d > maxAllowed && amt > 0){
+        appAlert('⚖️ Quy Tắc Giảm Tối Đa 50%', 'Chuyến này cước gốc là <b>' + amt.toLocaleString('vi-VN') + 'đ</b>.<br>Áp dụng giảm tối đa <b>50% (-' + actualDisc.toLocaleString('vi-VN') + 'đ)</b>, số tiền thực thu còn <b>' + newA.toLocaleString('vi-VN') + 'đ</b> để đảm bảo chi phí vận hành xe!');
+      }
+    };
+  }
+};
+function calcExpDate(days){
+  var d = new Date();
+  d.setDate(d.getDate() + (parseInt(days) || 30));
+  return d.toLocaleDateString('vi-VN');
+}
+
+function copyPromoPro(pr){
+  var drvName = driverCfg.name ? ('Tài xế ' + driverCfg.name) : 'Xe Dịch Vụ';
+  var carInfo = (driverCfg.car || 'Xe đời mới') + (driverCfg.plate ? (' • BKS: ' + driverCfg.plate) : '');
+  var minTxt = (pr.min && pr.min > 0) ? ('Áp dụng cho chuyến từ ' + pr.min.toLocaleString('vi-VN') + 'đ trở lên (giảm tối đa 50% cước).') : 'Giảm tối đa 50% giá trị chuyến đi.';
+  var expTxt = pr.exp ? pr.exp : calcExpDate(30);
+  var msg = '🎁 TRI ÂN KHÁCH HÀNG THÂN THIẾT\n'
+    + '━━━━━━━━━━━━━━━━━━\n'
+    + '🎟️ Mã ưu đãi: ' + pr.code + '\n'
+    + '💰 Giảm trực tiếp: ' + pr.val.toLocaleString('vi-VN') + 'đ\n'
+    + '📌 Điều kiện: ' + minTxt + '\n'
+    + '⏳ Hạn sử dụng: Đến hết ngày ' + expTxt + '\n'
+    + '🚘 Phương tiện: ' + carInfo + '\n'
+    + '👨‍✈️ Phụ trách: ' + drvName + '\n'
+    + '━━━━━━━━━━━━━━━━━━\n'
+    + 'Xe đời mới, sạch sẽ, đón trả tận nơi đúng giờ. Anh/chị đặt xe chỉ cần gửi mã này cho em để được giảm giá ngay nhé ạ!';
+  if(navigator.clipboard) navigator.clipboard.writeText(msg);
+  appAlert('🎟️ Đã Copy Tin Nhắn', 'Đã sao chép mã <b>' + pr.code + '</b> kèm đầy đủ điều kiện & hạn dùng đến <b>' + expTxt + '</b>!');
+}
+
+openSavedCustModal = function(){
+  document.getElementById('exTitle').textContent='🎁 Khuyến Mại & Xếp Hạng VIP';
+  var body=document.getElementById('exBody');body.innerHTML='';
+
+  body.appendChild(htm('div',{css:'background:#f8fafc;border:1px solid #cbd5e1;border-radius:12px;padding:10px;margin-bottom:10px;font-size:11px'},[
+    htm('div',{css:'display:flex;justify-content:space-between;align-items:center;margin-bottom:4px'},[
+      htm('b',{txt:'🏆 Ưu đãi tự động theo số chuyến:'}),
+      htm('button',{cls:'btn btn-o',css:'padding:4px 8px;font-size:11px',txt:'⚙️ Sửa bậc',clk:openTierCfg})
+    ]),
+    htm('div',{txt:'• 🥈 Bạc (chuyến '+tierCfg.silver.min+'): Giảm '+(tierCfg.silver.ghep/1000)+'k ghép / '+(tierCfg.silver.bao/1000)+'k bao'}),
+    htm('div',{txt:'• 🥇 Vàng (chuyến '+tierCfg.gold.min+'): Giảm '+(tierCfg.gold.ghep/1000)+'k ghép / '+(tierCfg.gold.bao/1000)+'k bao'}),
+    htm('div',{txt:'• 💎 Kim Cương (chuyến '+tierCfg.diamond.min+'): Giảm '+(tierCfg.diamond.ghep/1000)+'k ghép / '+(tierCfg.diamond.bao/1000)+'k bao'})
+  ]));
+
+  var pBox=htm('div',{css:'background:#f0fdf4;border:1px solid #bbf7d0;border-radius:12px;padding:10px;margin-bottom:10px'});
+  pBox.appendChild(htm('b',{css:'font-size:12px;color:#166534;display:block;margin-bottom:6px',txt:'🎟️ Tạo mã khuyến mại kèm điều kiện & thời hạn:'}));
+  var iCode=htm('input',{placeholder:'Mã (VD: TET50)',cls:'inp',css:'flex:1;padding:7px;font-size:12px;text-transform:uppercase'});
+  var iVal=htm('input',{type:'number',placeholder:'Giảm (đ)',cls:'inp',css:'width:95px;padding:7px;font-size:12px'});
+  var iMin=htm('input',{type:'number',value:'150000',placeholder:'Đơn tối thiểu (đ)',cls:'inp',css:'flex:1;padding:7px;font-size:12px'});
+  var iDays=htm('input',{type:'number',value:'15',placeholder:'Hạn (ngày)',cls:'inp',css:'width:85px;padding:7px;font-size:12px'});
+  pBox.appendChild(htm('div',{css:'display:flex;gap:5px;margin-bottom:5px'},[iCode,iVal]));
+  pBox.appendChild(htm('div',{css:'display:flex;gap:5px;margin-bottom:8px'},[
+    iMin,iDays,
+    htm('button',{cls:'btn btn-p',css:'padding:0 12px;font-size:12px',txt:'+ Tạo mã',clk:function(){
+      var c=iCode.value.trim().toUpperCase(),v=parseFloat(iVal.value);
+      var mn=parseFloat(iMin.value)||0,dy=parseInt(iDays.value)||15;
+      if(!c||isNaN(v)||v<=0) return appAlert('Thiếu thông tin','Vui lòng nhập Mã và Số tiền giảm!');
+      var dObj=new Date();dObj.setDate(dObj.getDate()+dy);
+      promos.unshift({code:c,val:v,min:mn,exp:dObj.toLocaleDateString('vi-VN'),expTs:dObj.getTime()});
+      setStore('tx_promos',promos);openSavedCustModal();
+    }})
+  ]));
+
+  promos.forEach(function(pr,idx){
+    var condTxt=(pr.min>0?'Đơn ≥'+(pr.min/1000)+'k • ':'')+'HSD: '+(pr.exp||'30 ngày');
+    pBox.appendChild(htm('div',{css:'background:#fff;border-radius:9px;padding:8px 9px;margin-bottom:5px;display:flex;justify-content:space-between;align-items:center;border:1px solid #dcfce7'},[
+      htm('div',{},[
+        htm('b',{css:'color:#00b14f;font-size:12px;display:block',txt:pr.code+' (-'+pr.val.toLocaleString('vi-VN')+'đ)'}),
+        htm('small',{css:'color:#64748b;font-size:10px',txt:condTxt})
+      ]),
+      htm('div',{css:'display:flex;gap:5px'},[
+        htm('button',{cls:'btn btn-b',css:'padding:5px 8px;font-size:11px',txt:'📋 Zalo',clk:function(){copyPromoPro(pr);}}),
+        htm('button',{cls:'btn btn-d',css:'padding:5px 7px;font-size:11px',txt:'✕',clk:function(){promos.splice(idx,1);setStore('tx_promos',promos);openSavedCustModal();}})
+      ])
+    ]));
+  });
+  body.appendChild(pBox);
+
+  body.appendChild(htm('b',{css:'font-size:12px;display:block;margin-bottom:6px',txt:'⭐ Khách quen xếp hạng ('+savedCustomers.length+'):'}));
+  if(!savedCustomers.length) body.appendChild(htm('p',{css:'text-align:center;color:var(--m);padding:12px;font-size:12px',txt:'Chưa có khách quen. Hệ thống tự tích chuyến khi đón/trả!'}));
+  savedCustomers.forEach(function(c,i){
+    var tr=getTier(c.trips?c.trips:0);
+    body.appendChild(htm('div',{css:'border:1.5px solid '+tr.bd+';border-radius:12px;padding:10px;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center'},[
+      htm('div',{},[
+        htm('b',{txt:c.name+' '}),
+        htm('span',{css:'background:'+tr.bg+';color:'+tr.col+';padding:2px 6px;border-radius:6px;font-size:10px;font-weight:800',txt:tr.name}),
+        htm('div',{css:'font-size:11px;color:var(--m);margin-top:2px',txt:'Đã đi '+(c.trips?c.trips:0)+' chuyến • '+tr.next})
+      ]),
+      htm('button',{cls:'btn btn-p',css:'padding:6px 12px;font-size:12px',txt:'Đặt xe',clk:function(){fillCust(i);}})
+    ]));
+  });
+  document.getElementById('extraModal').classList.add('open');
+};
+
+var _origOpenDrop3 = openDrop;
+openDrop = function(id, amt){
+  _origOpenDrop3(id, amt);
+  var selP = document.querySelector('#paySuiteBox select');
+  if(selP && promos.length){
+    selP.innerHTML = '<option value="-1">🎟️ Áp dụng mã khuyến mại (Nếu có)...</option>';
+    promos.forEach(function(pr, idx){
+      selP.appendChild(htm('option',{value:idx,txt:'Mã '+pr.code+' (-'+pr.val.toLocaleString('vi-VN')+'đ • HSD: '+(pr.exp||'30 ngày')+')'}));
+    });
+    selP.onchange = function(){
+      var idx = parseInt(selP.value);
+      if(isNaN(idx) || idx < 0){
+        document.getElementById('dmAmt').value = amt.toLocaleString('vi-VN');
+        if(payMethod==='qr') setPay('qr'); else calcChange();
+        return;
+      }
+      var pr = promos[idx];
+      if(pr.expTs && Date.now() > pr.expTs){
+        selP.value = '-1';
+        return appAlert('⏳ Mã Đã Hết Hạn', 'Mã <b>' + pr.code + '</b> đã hết hạn vào ngày <b>' + pr.exp + '</b>!');
+      }
+      if(pr.min && amt < pr.min){
+        selP.value = '-1';
+        return appAlert('📌 Chưa Đủ Điều Kiện', 'Mã <b>' + pr.code + '</b> chỉ áp dụng cho chuyến từ <b>' + pr.min.toLocaleString('vi-VN') + 'đ</b> trở lên (chuyến này mới hết <b>' + amt.toLocaleString('vi-VN') + 'đ</b>)!');
+      }
+      var maxAllowed = Math.floor((amt * 0.5) / 1000) * 1000;
+      var actualDisc = Math.min(pr.val, maxAllowed);
+      var newA = Math.max(0, amt - actualDisc);
+      document.getElementById('dmAmt').value = newA.toLocaleString('vi-VN');
+      if(payMethod==='qr') setPay('qr'); else calcChange();
+    };
+  }
+};
+var _origConfirmDrop = confirmDrop;
+confirmDrop = function(){
+  var pInfo = dropCtx ? {name:dropCtx.name, phone:dropCtx.phone} : null;
+  _origConfirmDrop();
+  if(pInfo && pInfo.phone){
+    setTimeout(function(){
+      var cObj = savedCustomers.find(function(x){ return x.phone === pInfo.phone; });
+      var tr = getTier(cObj ? (cObj.trips || 0) : 0);
+      var pr = promos && promos.length ? promos[0] : null;
+      var drvName = driverCfg.name ? ('Tài xế ' + driverCfg.name) : 'Xe Dịch Vụ';
+      var carInfo = (driverCfg.car || 'Xe đời mới') + (driverCfg.plate ? (' • BKS: ' + driverCfg.plate) : '');
+
+      var msg = '🙏 CẢM ƠN ANH/CHỊ ' + pInfo.name.toUpperCase() + ' ĐÃ SỬ DỤNG DỊCH VỤ!\n'
+        + '━━━━━━━━━━━━━━━━━━\n'
+        + '🏆 Hạng thành viên hiện tại: ' + tr.name + ' (' + (cObj ? cObj.trips : 1) + ' chuyến)\n'
+        + (pr ? ('🎁 Tặng mã giảm ' + pr.val.toLocaleString('vi-VN') + 'đ cho chuyến sau: ' + pr.code + ' (HSD: ' + (pr.exp || '30 ngày') + ')\n') : '')
+        + '🚘 Phương tiện: ' + carInfo + '\n'
+        + '👨‍✈️ Phụ trách: ' + drvName + '\n'
+        + '━━━━━━━━━━━━━━━━━━\n'
+        + 'Chúc anh/chị sức khỏe & vạn dặm bình an. Lần tới cần đi đâu cứ nhắn em đón tận nơi nhé ạ!';
+
+      document.getElementById('uiDlgT').textContent = '💬 Gửi Lời Cảm Ơn & Mã Qua Zalo';
+      var m = document.getElementById('uiDlgM'); m.innerHTML = '';
+      m.appendChild(htm('div',{css:'font-size:12px;margin-bottom:8px',txt:'Đã soạn sẵn lời cảm ơn & mã ưu đãi cho khách ' + pInfo.name + ' (' + pInfo.phone + '):'}));
+      var box = htm('textarea',{css:'width:100%;height:110px;padding:8px;border:1px solid #cbd5e1;border-radius:10px;font-size:11px;background:#f8fafc'});
+      box.value = msg; m.appendChild(box);
+
+      var b = document.getElementById('uiDlgB'); b.innerHTML = '';
+      b.appendChild(htm('button',{cls:'btn btn-o',txt:'Để sau',clk:function(){document.getElementById('uiDlg').classList.remove('open');}}));
+      b.appendChild(htm('button',{cls:'btn btn-b',txt:'💬 Mở Zalo & Copy tin',clk:function(){
+        if(navigator.clipboard) navigator.clipboard.writeText(box.value);
+        document.getElementById('uiDlg').classList.remove('open');
+        var cleanPh = pInfo.phone.replace(/^0/, '84');
+        window.open('https://' + 'zalo' + '.me/' + pInfo.phone, '_blank');
+      }}));
+      document.getElementById('uiDlg').classList.add('open');
+    }, 350);
+  }
+};
+// 1. Bảo vệ lợi nhuận cho Hạng VIP (Giảm tối đa 50% cước, không trừ lẹm cuốc ngắn)
+addPax = async function(){
+  var nm = document.getElementById('pname').value.trim();
+  var ph = document.getElementById('pphone').value.trim().replace(/\s+/g,'');
+  var pCode = document.getElementById('paxPromoInp') ? document.getElementById('paxPromoInp').value.trim().toUpperCase() : '';
+  var foundP = promos.find(function(x){ return x.code === pCode; });
+  var ex = savedCustomers.find(function(x){ return (ph && x.phone===ph) || (nm && x.name===nm); });
+  var tr = getTier(ex ? ex.trips : 0);
+  var rawVip = tripMode === 'ghep' ? tr.ghep : tr.bao;
+
+  await _origAddPax();
+
+  if(pax.length){
+    var lastP = pax[pax.length - 1];
+    var botFee = (lastP.bots || []).reduce(function(s,b){ return s + b.f; }, 0);
+    var baseFare = lastP.mode === 'ghep' ? calcShareFare(lastP.km || 0) : (calcFare(lastP.km || 0) + botFee);
+    var maxHalf = Math.floor((baseFare * 0.5) / 1000) * 1000;
+
+    var vipDisc = Math.min(rawVip, maxHalf);
+    var promoDisc = 0;
+    if(foundP){
+      var okType = !foundP.scope || foundP.scope === 'all' || foundP.scope === lastP.mode;
+      var okMin = !foundP.min || baseFare >= foundP.min;
+      var okExp = !foundP.expTs || Date.now() <= foundP.expTs;
+      if(okType && okMin && okExp) promoDisc = Math.min(foundP.val, maxHalf);
+    }
+
+    var bestDisc = Math.max(vipDisc, promoDisc);
+    if(bestDisc > 0){
+      lastP.customFare = Math.max(0, baseFare - bestDisc);
+      setStore('tx_pax', pax);
+      renderPax();
+      appAlert('⚖️ Ưu Đãi An Toàn (Tối Đa 50%)', 'Cước gốc: <b>' + baseFare.toLocaleString('vi-VN') + 'đ</b>.<br>Đã áp dụng giảm <b>' + bestDisc.toLocaleString('vi-VN') + 'đ</b> (còn <b>' + lastP.customFare.toLocaleString('vi-VN') + 'đ</b>) — đảm bảo quyền lợi khách & chi phí vận hành xe!');
+    }else if(foundP){
+      appAlert('📌 Chưa Đủ Điều Kiện Dùng Mã', 'Mã <b>' + foundP.code + '</b> yêu cầu chuyến ' + (foundP.scope==='ghep'?'Xe ghép':(foundP.scope==='bao'?'Bao xe':'Xe ghép/Bao xe')) + ' từ <b>' + (foundP.min||150000).toLocaleString('vi-VN') + 'đ</b> trở lên!');
+    }
+  }
+  if(document.getElementById('paxPromoInp')) document.getElementById('paxPromoInp').value = '';
+};
+
+// 2. Nâng cấp khung Tạo mã khuyến mại có chọn Loại chuyến (Xe ghép / Bao xe / Cả hai)
+var _prevCustModal = openSavedCustModal;
+openSavedCustModal = function(){
+  _prevCustModal();
+  var pBox = document.querySelector('#exBody > div:nth-child(2)');
+  if(pBox && !document.getElementById('selPromoScope')){
+    var selScope = htm('select',{id:'selPromoScope',cls:'inp',css:'padding:7px;font-size:11px;margin-bottom:6px;background:#fff'},[
+      htm('option',{value:'all',txt:'✅ Áp dụng: Xe ghép & Bao xe (Không cuốc ngắn)'}),
+      htm('option',{value:'ghep',txt:'👥 Chỉ áp dụng: Xe ghép'}),
+      htm('option',{value:'bao',txt:'🚖 Chỉ áp dụng: Bao xe trọn gói'})
+    ]);
+    var rows = pBox.querySelectorAll('div');
+    if(rows[1]) pBox.insertBefore(selScope, rows[1]);
+    var btnCreate = pBox.querySelector('button.btn-p');
+    if(btnCreate){
+      btnCreate.onclick = function(){
+        var inps = pBox.querySelectorAll('input');
+        var c = inps[0].value.trim().toUpperCase(), v = parseFloat(inps[1].value);
+        var mn = parseFloat(inps[2].value) || 150000, dy = parseInt(inps[3].value) || 15;
+        var sc = document.getElementById('selPromoScope').value;
+        if(!c || isNaN(v) || v <= 0) return appAlert('Thiếu thông tin', 'Vui lòng nhập Mã và Số tiền giảm!');
+        var dObj = new Date(); dObj.setDate(dObj.getDate() + dy);
+        promos.unshift({code:c, val:v, min:mn, scope:sc, exp:dObj.toLocaleDateString('vi-VN'), expTs:dObj.getTime()});
+        setStore('tx_promos', promos);
+        openSavedCustModal();
+      };
+    }
+  }
+};
+
+// 3. Khóa cứng mã trong danh sách khi Trả khách nếu chưa đủ 150k hoặc sai loại chuyến
+var _origOpenDrop4 = openDrop;
+openDrop = function(id, amt){
+  _origOpenDrop4(id, amt);
+  var selP = document.querySelector('#paySuiteBox select');
+  var md = dropCtx ? (dropCtx.mode || 'ghep') : 'ghep';
+  if(selP && promos.length){
+    selP.innerHTML = '<option value="-1">🎟️ Chọn mã khuyến mại (Chỉ hiện mã đủ điều kiện)...</option>';
+    promos.forEach(function(pr, idx){
+      var minReq = pr.min != null ? pr.min : 150000;
+      var isExp = pr.expTs && Date.now() > pr.expTs;
+      var wrongType = pr.scope && pr.scope !== 'all' && pr.scope !== md;
+      var lowAmt = amt < minReq;
+      var opt = document.createElement('option');
+      opt.value = idx;
+      if(isExp || wrongType || lowAmt){
+        opt.disabled = true;
+        var reason = isExp ? 'Hết hạn' : (wrongType ? ('Chỉ ' + (pr.scope==='ghep'?'Xe ghép':'Bao xe')) : ('Cần đơn ≥' + (minReq/1000) + 'k'));
+        opt.textContent = '🔒 ' + pr.code + ' (-' + (pr.val/1000) + 'k) [' + reason + ']';
+      }else{
+        opt.textContent = '✅ Mã ' + pr.code + ' (-' + pr.val.toLocaleString('vi-VN') + 'đ)';
+      }
+      selP.appendChild(opt);
+    });
+  }
+};
+
+(function(){
+  var changed = false;
+  promos.forEach(function(pr){
+    if(!pr.min){ pr.min = 150000; changed = true; }
+    if(!pr.scope){ pr.scope = 'all'; changed = true; }
+    if(!pr.exp){
+      var d = new Date(); d.setDate(d.getDate() + 15);
+      pr.exp = d.toLocaleDateString('vi-VN');
+      pr.expTs = d.getTime();
+      changed = true;
+    }
+  });
+  if(changed) setStore('tx_promos', promos);
+})();
+function buildThanksMsg(custName, tripsCnt, isShortTrip){
+  var drvName = driverCfg.name ? ('Tài xế ' + driverCfg.name) : 'Xe Dịch Vụ';
+  var carInfo = (driverCfg.car || 'Xe đời mới') + (driverCfg.plate ? (' • BKS: ' + driverCfg.plate) : '');
+  var pr = promos.find(function(x){ return x.code === 'KHACHMOI'; }) || promos[0];
+  var tr = getTier(tripsCnt || 0);
+  var title = isShortTrip
+    ? '🙏 CẢM ƠN ANH/CHỊ ' + (custName || 'QUÝ KHÁCH').toUpperCase() + ' ĐÃ ĐI XE NỘI THỊ!'
+    : '🙏 CẢM ƠN ANH/CHỊ ' + (custName || 'QUÝ KHÁCH').toUpperCase() + ' ĐÃ SỬ DỤNG DỊCH VỤ!';
+  var giftLine = pr
+    ? ('🎁 Quà tặng khách quen: Mã ' + pr.code + ' giảm ngay ' + pr.val.toLocaleString('vi-VN') + 'đ cho chuyến đi tỉnh / sân bay từ ' + ((pr.min||150000)/1000) + 'k lần tới (HSD: ' + (pr.exp||'15 ngày') + ').\n')
+    : '';
+  return title + '\n'
+    + '━━━━━━━━━━━━━━━━━━\n'
+    + '🏆 Hạng thành viên: ' + tr.name + ' (' + (tripsCnt || 1) + ' chuyến)\n'
+    + giftLine
+    + '🚘 Phương tiện: ' + carInfo + '\n'
+    + '??‍✈️ Phụ trách: ' + drvName + '\n'
+    + '━━━━━━━━━━━━━━━━━━\n'
+    + 'Xe đời mới, sạch sẽ, đón trả tận nơi đúng giờ. Lần tới cần đi đâu anh/chị cứ nhắn Zalo em đón nhé ạ!';
+}
+
+// 1. Tự động bật tin nhắn tặng mã khi kết thúc chuyến Đón/Trả (phân biệt cuốc ngắn < 150k)
+var _baseConfirmDrop = confirmDrop;
+confirmDrop = function(){
+  var a = parseFloat(document.getElementById('dmAmt').value.replace(/\D/g,'')) || 0;
+  var pInfo = dropCtx ? {name:dropCtx.name, phone:dropCtx.phone, isShort:(a < 150000)} : null;
+  _baseConfirmDrop();
+  if(pInfo && pInfo.phone){
+    setTimeout(function(){
+      var cObj = savedCustomers.find(function(x){ return x.phone === pInfo.phone; });
+      var msg = buildThanksMsg(pInfo.name, cObj ? cObj.trips : 1, pInfo.isShort);
+      document.getElementById('uiDlgT').textContent = pInfo.isShort ? '🎁 Cuốc Ngắn: Tặng Mã Cho Chuyến Sau' : '💬 Gửi Lời Cảm Ơn & Mã Qua Zalo';
+      var m = document.getElementById('uiDlgM'); m.innerHTML = '';
+      var box = htm('textarea',{css:'width:100%;height:115px;padding:8px;border:1px solid #cbd5e1;border-radius:10px;font-size:11px;background:#f8fafc'});
+      box.value = msg; m.appendChild(box);
+      var b = document.getElementById('uiDlgB'); b.innerHTML = '';
+      b.appendChild(htm('button',{cls:'btn btn-o',txt:'Để sau',clk:function(){document.getElementById('uiDlg').classList.remove('open');}}));
+      b.appendChild(htm('button',{cls:'btn btn-b',txt:'💬 Mở Zalo & Copy tin',clk:function(){
+        if(navigator.clipboard) navigator.clipboard.writeText(box.value);
+        document.getElementById('uiDlg').classList.remove('open');
+        window.open('https://' + 'zalo' + '.me/' + pInfo.phone, '_blank');
+      }}));
+      document.getElementById('uiDlg').classList.add('open');
+    }, 350);
+  }
+};
+
+// 2. Bổ sung xin SĐT gửi mã Zalo ngay khi kết thúc Đồng hồ GPS (khách vẫy dọc đường)
+var _baseStopM = stopM;
+stopM = function(){
+  var f = calcFare(mKm, Math.floor(mWait/60));
+  _baseStopM();
+  document.getElementById('uiDlgT').textContent = '⏱️ Chốt Đồng Hồ: ' + f.toLocaleString('vi-VN') + 'đ';
+  var m = document.getElementById('uiDlgM'); m.innerHTML = '';
+  m.appendChild(htm('div',{css:'font-size:12px;margin-bottom:6px',txt:'Nhập SĐT Zalo khách vừa xuống xe để tặng mã giảm giá cho chuyến đi tỉnh lần sau:'}));
+  var inpPh = htm('input',{type:'tel',placeholder:'Nhập SĐT Zalo khách (VD: 098...)',cls:'inp',css:'text-align:center;font-size:15px'});
+  m.appendChild(inpPh);
+  var b = document.getElementById('uiDlgB'); b.innerHTML = '';
+  b.appendChild(htm('button',{cls:'btn btn-o',txt:'Đóng',clk:function(){document.getElementById('uiDlg').classList.remove('open');}}));
+  b.appendChild(htm('button',{cls:'btn btn-b',txt:'💬 Gửi mã Zalo',clk:function(){
+    var ph = inpPh.value.trim().replace(/\s+/g,'');
+    if(!ph || ph.length < 9) return alert('Vui lòng nhập đúng số điện thoại Zalo của khách!');
+    var msg = buildThanksMsg('Quý khách', 1, f < 150000);
+    if(navigator.clipboard) navigator.clipboard.writeText(msg);
+    document.getElementById('uiDlg').classList.remove('open');
+    window.open('https://' + 'zalo' + '.me/' + ph, '_blank');
+  }}));
+  document.getElementById('uiDlg').classList.add('open');
+};
 
 </script>
 </body>
