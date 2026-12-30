@@ -2246,6 +2246,118 @@ openTourQuoteModal = function(){
 
   document.getElementById('extraModal').classList.add('open');
 };
+var _origProfModal = openDriverProfileModal;
+openDriverProfileModal = function(){
+  _origProfModal();
+  var m = document.getElementById('uiDlgM');
+  if(m && !document.getElementById('bkDataBox')){
+    var box = htm('div',{id:'bkDataBox',css:'margin-top:10px;padding-top:10px;border-top:1px dashed #cbd5e1'});
+    box.appendChild(htm('b',{css:'display:block;margin-bottom:5px;color:#0369a1',txt:'☁️ Sao lưu & Chuyển dữ liệu sang máy mới:'}));
+    var row = htm('div',{css:'display:flex;gap:6px'});
+    row.appendChild(htm('button',{type:'button',cls:'btn btn-b',css:'flex:1;padding:8px;font-size:11px',txt:'📤 Sao lưu (Copy)',clk:function(){
+      var dataObj = {
+        cfg: cfg, hist: hist, custs: savedCustomers, places: savedPlaces,
+        promos: promos, bank: bankCfg, driver: driverCfg, tiers: tierCfg, routes: FIXED_ROUTES
+      };
+      var codeStr = 'TXPRO_' + btoa(unescape(encodeURIComponent(JSON.stringify(dataObj))));
+      if(navigator.clipboard) navigator.clipboard.writeText(codeStr);
+      document.getElementById('uiDlg').classList.remove('open');
+      appAlert('☁️ Đã Sao Lưu Dữ Liệu', 'Đã copy toàn bộ dữ liệu (Doanh thu, Khách VIP, Bảng giá, STK) vào bộ nhớ tạm!<br>Bạn mở Zalo dán vào <b>Cloud của tôi</b> để cất giữ nhé.');
+    }}));
+    row.appendChild(htm('button',{type:'button',cls:'btn btn-o',css:'flex:1;padding:8px;font-size:11px',txt:'📥 Khôi phục',clk:function(){
+      document.getElementById('uiDlg').classList.remove('open');
+      document.getElementById('uiDlgT').textContent = '📥 Khôi Phục Dữ Liệu';
+      var dm = document.getElementById('uiDlgM'); dm.innerHTML = '';
+      dm.appendChild(htm('div',{css:'font-size:12px;margin-bottom:6px',txt:'Dán mã sao lưu (bắt đầu bằng TXPRO_...) từ Zalo vào ô dưới đây:'}));
+      var ta = htm('textarea',{css:'width:100%;height:90px;padding:8px;border:1px solid #cbd5e1;border-radius:10px;font-size:11px'});
+      dm.appendChild(ta);
+      var db = document.getElementById('uiDlgB'); db.innerHTML = '';
+      db.appendChild(htm('button',{cls:'btn btn-o',txt:'Huỷ',clk:function(){document.getElementById('uiDlg').classList.remove('open');}}));
+      db.appendChild(htm('button',{cls:'btn btn-p',txt:'✅ Khôi phục ngay',clk:function(){
+        var raw = ta.value.trim();
+        if(raw.indexOf('TXPRO_') !== 0) return alert('Mã sao lưu không hợp lệ!');
+        try{
+          var obj = JSON.parse(decodeURIComponent(escape(atob(raw.slice(6)))));
+          if(obj.cfg){ cfg = obj.cfg; setStore('tx_cfg', cfg); }
+          if(obj.hist){ hist = obj.hist; setStore('tx_hist', hist); }
+          if(obj.custs){ savedCustomers = obj.custs; setStore('tx_custs', savedCustomers); }
+          if(obj.places){ savedPlaces = obj.places; setStore('tx_places', savedPlaces); }
+          if(obj.promos){ promos = obj.promos; setStore('tx_promos', promos); }
+          if(obj.bank){ bankCfg = obj.bank; setStore('tx_bank', bankCfg); }
+          if(obj.driver){ driverCfg = obj.driver; setStore('tx_driver', driverCfg); }
+          if(obj.tiers){ tierCfg = obj.tiers; setStore('tx_tiers', tierCfg); }
+          if(obj.routes){ FIXED_ROUTES = obj.routes; setStore('tx_routes', FIXED_ROUTES); }
+          document.getElementById('uiDlg').classList.remove('open');
+          syncHome(); renderPax();
+          appAlert('✅ Thành Công', 'Đã khôi phục toàn bộ dữ liệu sang máy này!');
+        }catch(e){ alert('Lỗi giải mã dữ liệu. Vui lòng kiểm tra lại đoạn mã đã copy!'); }
+      }}));
+      document.getElementById('uiDlg').classList.add('open');
+    }}));
+    box.appendChild(row);
+    m.appendChild(box);
+  }
+};
+var TOUR_CFG = getStore('tx_tour_cfg', {
+  p1:1550000, k1:220,
+  p2:2750000, k2:380,
+  p3:4000000, k3:520,
+  p4:5200000, k4:680,
+  overKm:8000, stay:350000
+});
+
+var _prevTourModal = openTourQuoteModal;
+openTourQuoteModal = function(){
+  _prevTourModal();
+  var body = document.getElementById('exBody');
+  var selPkg = body ? body.querySelector('select') : null;
+  if(selPkg){
+    selPkg.innerHTML = '';
+    [
+      ['1|0|'+TOUR_CFG.k1+'|'+TOUR_CFG.p1, '1 Ngày (≤'+TOUR_CFG.k1+'km • '+(TOUR_CFG.p1/1000)+'k)'],
+      ['2|1|'+TOUR_CFG.k2+'|'+TOUR_CFG.p2, '2 Ngày 1 Đêm (≤'+TOUR_CFG.k2+'km • '+(TOUR_CFG.p2/1000)+'k)'],
+      ['3|2|'+TOUR_CFG.k3+'|'+TOUR_CFG.p3, '3 Ngày 2 Đêm (≤'+TOUR_CFG.k3+'km • '+(TOUR_CFG.p3/1000)+'k)'],
+      ['4|3|'+TOUR_CFG.k4+'|'+TOUR_CFG.p4, '4 Ngày 3 Đêm (≤'+TOUR_CFG.k4+'km • '+(TOUR_CFG.p4/1000)+'k)']
+    ].forEach(function(item){ selPkg.appendChild(htm('option',{value:item[0],txt:item[1]})); });
+    selPkg.dispatchEvent(new Event('change'));
+  }
+
+  if(body && !document.getElementById('btnEditTourCfg')){
+    var bEdit = htm('button',{id:'btnEditTourCfg',cls:'btn btn-o',css:'width:100%;margin-bottom:8px;font-size:12px;padding:8px',txt:'✏️ Sửa giá & định mức các gói du lịch',clk:function(){
+      document.getElementById('extraModal').classList.remove('open');
+      document.getElementById('uiDlgT').textContent = '✏️ Cài Đặt Giá Gói Du Lịch';
+      var m = document.getElementById('uiDlgM'); m.innerHTML = ''; m.style.textAlign = 'left'; m.style.fontSize = '11px';
+      function addP(lbl, id1, v1, id2, v2){
+        m.appendChild(htm('b',{css:'display:block;margin-top:4px',txt:lbl}));
+        m.appendChild(htm('div',{css:'display:flex;gap:5px;margin-top:2px'},[
+          htm('input',{id:id1,type:'number',value:v1,placeholder:'Giá gói (đ)',cls:'inp'}),
+          htm('input',{id:id2,type:'number',value:v2,placeholder:'Km tối đa',cls:'inp'})
+        ]));
+      }
+      addP('1 Ngày (Giá / Km tối đa):','tp1',TOUR_CFG.p1,'tk1',TOUR_CFG.k1);
+      addP('2 Ngày 1 Đêm (Giá / Km tối đa):','tp2',TOUR_CFG.p2,'tk2',TOUR_CFG.k2);
+      addP('3 Ngày 2 Đêm (Giá / Km tối đa):','tp3',TOUR_CFG.p3,'tk3',TOUR_CFG.k3);
+      addP('4 Ngày 3 Đêm (Giá / Km tối đa):','tp4',TOUR_CFG.p4,'tk4',TOUR_CFG.k4);
+      var b = document.getElementById('uiDlgB'); b.innerHTML = '';
+      b.appendChild(htm('button',{cls:'btn btn-o',txt:'Huỷ',clk:function(){document.getElementById('uiDlg').classList.remove('open');}}));
+      b.appendChild(htm('button',{cls:'btn btn-p',txt:'💾 Lưu giá tour',clk:function(){
+        TOUR_CFG.p1 = +document.getElementById('tp1').value || TOUR_CFG.p1;
+        TOUR_CFG.k1 = +document.getElementById('tk1').value || TOUR_CFG.k1;
+        TOUR_CFG.p2 = +document.getElementById('tp2').value || TOUR_CFG.p2;
+        TOUR_CFG.k2 = +document.getElementById('tk2').value || TOUR_CFG.k2;
+        TOUR_CFG.p3 = +document.getElementById('tp3').value || TOUR_CFG.p3;
+        TOUR_CFG.k3 = +document.getElementById('tk3').value || TOUR_CFG.k3;
+        TOUR_CFG.p4 = +document.getElementById('tp4').value || TOUR_CFG.p4;
+        TOUR_CFG.k4 = +document.getElementById('tk4').value || TOUR_CFG.k4;
+        setStore('tx_tour_cfg', TOUR_CFG);
+        document.getElementById('uiDlg').classList.remove('open');
+        openTourQuoteModal();
+      }}));
+      document.getElementById('uiDlg').classList.add('open');
+    }});
+    body.insertBefore(bEdit, body.firstChild);
+  }
+};
 
 </script>
 </body>
