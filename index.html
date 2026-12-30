@@ -2063,207 +2063,313 @@ function openTierConfig(){
   </div>
 </div>
 <style>
-.bnav{padding:10px 6px 12px !important;border-top:1px solid #e2e8f0 !important;box-shadow:0 -1px 6px rgba(0,0,0,.03) !important;background:#fff !important}
-.nbtn{background:transparent !important;border-radius:0 !important;gap:4px !important;font-size:12px !important;color:#475569 !important;font-weight:600 !important}
-.nbtn span:first-child{font-size:24px !important;line-height:1.1 !important}
-.nbtn.active{background:transparent !important;color:#00b14f !important;font-weight:700 !important}
-</style>
-<script>
-(function(){
-  var nav = document.querySelector('.bnav');
-  if(!nav) return;
-  nav.innerHTML = '';
-  var items = [
-    {id:'navHome', ico:'🏠', txt:'Trang chủ', fn:function(){ if(typeof switchTab==='function') switchTab('tabHome'); }},
-    {id:'navPax', ico:'📍', txt:'Đón/Trả', fn:function(){ if(typeof switchTab==='function') switchTab('tabPax'); }},
-    {id:'navPromo', ico:'🎁', txt:'Khuyến mại', fn:function(){
-      if(typeof openSavedCustModal==='function') openSavedCustModal();
-      else if(typeof appAlert==='function') appAlert('🎁 Khuyến mại','Chưa có danh sách khách quen.');
-    }},
-    {id:'navProf', ico:'🪪', txt:'Hồ sơ & STK', fn:function(){
-      if(typeof openDriverProfileModal==='function') openDriverProfileModal();
-      else if(typeof appAlert==='function') appAlert('🪪 Hồ sơ & STK','Vui lòng mở mục Cài đặt trên Trang chủ.');
-    }}
-  ];
-  items.forEach(function(it, idx){
-    var b = document.createElement('button');
-    b.id = it.id;
-    b.className = 'nbtn' + (idx===0 ? ' active' : '');
-    b.innerHTML = '<span>' + it.ico + '</span><span>' + it.txt + '</span>';
-    b.onclick = function(){
-      document.querySelectorAll('.nbtn').forEach(function(x){ x.classList.remove('active'); });
-      if(idx < 2) b.classList.add('active');
-      it.fn();
-    };
-    nav.appendChild(b);
-  });
-})();
-</script>
-<style>
-.bnav{padding:10px 6px 12px !important;border-top:1px solid #e2e8f0 !important;box-shadow:0 -1px 6px rgba(0,0,0,.03) !important;background:#fff !important}
-.nbtn{background:transparent !important;border-radius:0 !important;gap:4px !important;font-size:12px !important;color:#475569 !important;font-weight:600 !important}
-.nbtn span:first-child{font-size:24px !important;line-height:1.1 !important}
-.nbtn.active{background:transparent !important;color:#00b14f !important;font-weight:700 !important}
+*{touch-action:manipulation}
 #fabCall{bottom:84px !important}
 </style>
+<div id="vipProModal" style="position:fixed;inset:0;background:rgba(15,23,42,.6);display:none;align-items:flex-end;justify-content:center;z-index:2500">
+  <div style="background:#fff;width:100%;max-width:500px;border-radius:22px 22px 0 0;padding:16px;max-height:88vh;overflow-y:auto">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+      <b id="vpTitle" style="font-size:15px;color:#0f172a"></b>
+      <button type="button" onclick="document.getElementById('vipProModal').style.display='none'" style="border:none;background:#e2e8f0;color:#334155;padding:6px 12px;border-radius:10px;font-weight:700;font-size:12px">Đóng</button>
+    </div>
+    <div id="vpBody"></div>
+  </div>
+</div>
 <script>
 (function(){
-  if(typeof cfg === 'undefined' || !cfg || isNaN(cfg.km1) || !cfg.km1){
-    cfg = {open:12000, openKm:1, km1:14000, km2:11500, wait:500, freeWait:5};
-    localStorage.setItem('tx_cfg', JSON.stringify(cfg));
-    if(typeof renderPax === 'function') renderPax();
-    if(typeof syncHome === 'function') syncHome();
-  }
+  function ld(k,d){ try{ var v=localStorage.getItem(k); return v?JSON.parse(v):d; }catch(e){ return d; } }
+  function sv(k,v){ try{ localStorage.setItem(k,JSON.stringify(v)); }catch(e){} }
+  function htm(t,c,x,f){ var e=document.createElement(t); if(c)e.style.cssText=c; if(x!=null)e.textContent=x; if(f)e.onclick=f; return e; }
 
-  var nav = document.querySelector('.bnav');
-  if(!nav) return;
-  nav.innerHTML = '';
-  var items = [
-    {id:'navHome', ico:'🏠', txt:'Trang chủ', fn:function(){ if(typeof switchTab==='function') switchTab('tabHome'); }},
-    {id:'navPax', ico:'📍', txt:'Đón/Trả', fn:function(){ if(typeof switchTab==='function') switchTab('tabPax'); }},
-    {id:'navPromo', ico:'🎁', txt:'Khuyến mại', fn:function(){
-      if(typeof openSavedCustModal==='function') openSavedCustModal();
-      else if(typeof appAlert==='function') appAlert('🎁 Khuyến mại','Chưa có danh sách khách quen.');
-    }},
-    {id:'navProf', ico:'🪪', txt:'Hồ sơ & STK', fn:function(){
-      if(typeof openDriverProfileModal==='function') openDriverProfileModal();
-      else if(typeof appAlert==='function') appAlert('🪪 Hồ sơ & STK','Vui lòng mở mục Cài đặt trên Trang chủ.');
-    }}
-  ];
-  items.forEach(function(it, idx){
-    var b = document.createElement('button');
-    b.id = it.id;
-    b.className = 'nbtn' + (idx===0 ? ' active' : '');
-    b.innerHTML = '<span>' + it.ico + '</span><span>' + it.txt + '</span>';
-    b.onclick = function(){
-      document.querySelectorAll('.nbtn').forEach(function(x){ x.classList.remove('active'); });
-      if(idx < 2) b.classList.add('active');
-      it.fn();
-    };
-    nav.appendChild(b);
-  });
-})();
-</script>
-<script>
-(function(){
-  if(typeof cfg === 'undefined' || !cfg) cfg = {};
-  if(!cfg.km1 || isNaN(cfg.km1)) cfg.km1 = 12000;
-  if(!cfg.km2 || isNaN(cfg.km2)) cfg.km2 = 9500;
-  if(cfg.open == null || isNaN(cfg.open)) cfg.open = 0;
-  if(cfg.openKm == null || isNaN(cfg.openKm)) cfg.openKm = 0;
-  if(!cfg.wait || isNaN(cfg.wait)) cfg.wait = 1000;
-  if(cfg.freeWait == null || isNaN(cfg.freeWait)) cfg.freeWait = 5;
-  localStorage.setItem('tx_cfg', JSON.stringify(cfg));
+  if(typeof cfg==='undefined'||!cfg) cfg={};
+  if(!cfg.km1||isNaN(cfg.km1)) cfg.km1=12000;
+  if(!cfg.km2||isNaN(cfg.km2)) cfg.km2=9500;
+  if(cfg.open==null||isNaN(cfg.open)) cfg.open=0;
+  if(cfg.openKm==null||isNaN(cfg.openKm)) cfg.openKm=0;
+  if(!cfg.wait||isNaN(cfg.wait)) cfg.wait=1000;
+  if(cfg.freeWait==null||isNaN(cfg.freeWait)) cfg.freeWait=5;
+  sv('tx_cfg',cfg);
 
-  window.calcFare = function(km, wMin){
-    if(!wMin || isNaN(wMin)) wMin = 0;
-    if(!km || isNaN(km) || km <= 0) return 0;
-    var o = Number(cfg.open) || 0;
-    var ok = Number(cfg.openKm) || 0;
-    var k1 = Number(cfg.km1) || 12000;
-    var k2 = Number(cfg.km2) || 9500;
-    var w = Number(cfg.wait) || 1000;
-    var fw = Number(cfg.freeWait) || 5;
-    var f = km <= ok ? o : (km <= 30 ? o + (km - ok) * k1 : o + (30 - ok) * k1 + (km - 30) * k2);
-    var bw = Math.max(0, wMin - fw);
-    return Math.round((f + bw * w) / 1000) * 1000;
+  window.calcFare=function(km,wMin){
+    if(!wMin||isNaN(wMin)) wMin=0;
+    if(!km||isNaN(km)||km<=0) return 0;
+    var o=Number(cfg.open)||0,ok=Number(cfg.openKm)||0,k1=Number(cfg.km1)||12000,k2=Number(cfg.km2)||9500,w=Number(cfg.wait)||1000,fw=Number(cfg.freeWait)||5;
+    var f=km<=ok?o:(km<=30?o+(km-ok)*k1:o+(30-ok)*k1+(km-30)*k2);
+    return Math.round((f+Math.max(0,wMin-fw)*w)/1000)*1000;
   };
 
-  function updateAllCounts(){
-    var list = (typeof pax !== 'undefined' && Array.isArray(pax)) ? pax : [];
-    var act = list.filter(function(p){ return !p.done; });
-    var onB = act.filter(function(p){ return p.picked; }).length;
-    var wait = act.filter(function(p){ return !p.picked; }).length;
+  var custs=ld('tx_custs',[]), promos=ld('tx_promos',[{code:'KHACHMOI',val:30000},{code:'THANTHIET',val:50000}]);
+  var tiers=ld('tx_tiers',{silver:{min:3,ghep:30000,bao:50000},gold:{min:6,ghep:50000,bao:100000},diamond:{min:10,ghep:80000,bao:150000}});
+  var drv=ld('tx_driver',{name:'',plate:'',car:'Xe 4 chỗ đời mới'}), bnk=ld('tx_bank',{bank:'MB',acc:'',name:''});
 
-    var hdr = document.getElementById('paxHdrCnt');
-    if(hdr) hdr.textContent = '📍 Lộ trình Đón / Trả (' + act.length + ')';
-    document.querySelectorAll('b, h2, h3, div').forEach(function(el){
-      if(el.children.length === 0 && el.textContent.indexOf('Lộ trình Đón / Trả (') !== -1){
-        el.textContent = '📍 Lộ trình Đón / Trả (' + act.length + ')';
-      }
+  function getVipTier(trips){
+    var n=(trips||0)+1;
+    if(n>=tiers.diamond.min) return {code:'diamond',name:'💎 Kim Cương',bd:'#38bdf8',ghep:tiers.diamond.ghep,bao:tiers.diamond.bao};
+    if(n>=tiers.gold.min) return {code:'gold',name:'🥇 Hạng Vàng',bd:'#f59e0b',ghep:tiers.gold.ghep,bao:tiers.gold.bao};
+    if(n>=tiers.silver.min) return {code:'silver',name:'🥈 Hạng Bạc',bd:'#94a3b8',ghep:tiers.silver.ghep,bao:tiers.silver.bao};
+    return {code:'new',name:'🌱 Thành viên',bd:'#e2e8f0',ghep:0,bao:0};
+  }
+
+  window.openSavedCustModal=function(){
+    custs=ld('tx_custs',[]); promos=ld('tx_promos',promos);
+    document.getElementById('vpTitle').textContent='🎁 Mã Khuyến Mại & Xếp Hạng VIP';
+    var box=document.getElementById('vpBody'); box.innerHTML='';
+
+    var tCard=htm('div','background:#f8fafc;border:1px solid #cbd5e1;border-radius:14px;padding:10px;margin-bottom:10px;font-size:11px');
+    var tHdr=htm('div','display:flex;justify-content:space-between;align-items:center;margin-bottom:6px');
+    tHdr.appendChild(htm('b','','🏆 Ưu đãi tự động theo số chuyến:'));
+    tHdr.appendChild(htm('button','border:none;background:#e2e8f0;padding:4px 8px;border-radius:8px;font-size:11px;font-weight:700','⚙️ Sửa bậc',editVipTiers));
+    tCard.appendChild(tHdr);
+    tCard.appendChild(htm('div','','• 🥈 Bạc (chuyến '+tiers.silver.min+'): Giảm '+(tiers.silver.ghep/1000)+'k ghép / '+(tiers.silver.bao/1000)+'k bao'));
+    tCard.appendChild(htm('div','','• 🥇 Vàng (chuyến '+tiers.gold.min+'): Giảm '+(tiers.gold.ghep/1000)+'k ghép / '+(tiers.gold.bao/1000)+'k bao'));
+    tCard.appendChild(htm('div','','• 💎 Kim Cương (chuyến '+tiers.diamond.min+'): Giảm '+(tiers.diamond.ghep/1000)+'k ghép / '+(tiers.diamond.bao/1000)+'k bao'));
+    box.appendChild(tCard);
+
+    var pCard=htm('div','background:#f0fdf4;border:1px solid #bbf7d0;border-radius:14px;padding:10px;margin-bottom:10px');
+    pCard.appendChild(htm('b','font-size:12px;color:#166534;display:block;margin-bottom:6px','🎟️ Tạo & tặng mã khuyến mại:'));
+    var pRow=htm('div','display:flex;gap:5px;margin-bottom:8px');
+    var iCode=htm('input','flex:1;padding:8px;border:1px solid #cbd5e1;border-radius:8px;font-size:12px;text-transform:uppercase'); iCode.placeholder='Mã (VD: TET50)';
+    var iVal=htm('input','width:95px;padding:8px;border:1px solid #cbd5e1;border-radius:8px;font-size:12px'); iVal.type='number'; iVal.placeholder='Giảm (đ)';
+    pRow.appendChild(iCode); pRow.appendChild(iVal);
+    pRow.appendChild(htm('button','border:none;background:#00b14f;color:#fff;padding:0 12px;border-radius:8px;font-weight:700;font-size:12px','+ Tạo',function(){
+      var c=iCode.value.trim().toUpperCase(), v=parseFloat(iVal.value);
+      if(!c||isNaN(v)||v<=0) return alert('Nhập Mã và Số tiền giảm!');
+      promos.unshift({code:c,val:v}); sv('tx_promos',promos); openSavedCustModal();
+    }));
+    pCard.appendChild(pRow);
+
+    promos.forEach(function(pr,idx){
+      var r=htm('div','background:#fff;border-radius:10px;padding:8px;margin-bottom:5px;display:flex;justify-content:space-between;align-items:center;border:1px solid #dcfce7');
+      r.appendChild(htm('b','color:#00b14f;font-size:13px',pr.code+' (-'+pr.val.toLocaleString('vi-VN')+'đ)'));
+      var bg=htm('div','display:flex;gap:5px');
+      bg.appendChild(htm('button','border:none;background:#e0f2fe;color:#0284c7;padding:4px 8px;border-radius:7px;font-size:11px;font-weight:700','📋 Zalo',function(){
+        var msg='🎁 TẶNG MÃ GIẢM GIÁ XE DỊCH VỤ\n• Mã: '+pr.code+'\n• Giảm ngay: '+pr.val.toLocaleString('vi-VN')+'đ\n• Xe: '+(drv.car||'')+' '+(drv.plate||'');
+        if(navigator.clipboard) navigator.clipboard.writeText(msg);
+        alert('✅ Đã copy mã '+pr.code+' gửi Zalo!');
+      }));
+      bg.appendChild(htm('button','border:none;background:#fee2e2;color:#ef4444;padding:4px 7px;border-radius:7px;font-size:11px;font-weight:700','✕',function(){
+        promos.splice(idx,1); sv('tx_promos',promos); openSavedCustModal();
+      }));
+      r.appendChild(bg); pCard.appendChild(r);
     });
+    box.appendChild(pCard);
+    box.appendChild(htm('b','font-size:12px;display:block;margin-bottom:6px','⭐ Khách quen xếp hạng ('+custs.length+'):'));
+    if(!custs.length) box.appendChild(htm('p','text-align:center;color:#64748b;font-size:12px;padding:10px','Hệ thống tự tích chuyến & xếp hạng mỗi khi đón/trả!'));
+    custs.forEach(function(c){
+      var tr=getVipTier(c.trips||0);
+      var cr=htm('div','border:1.5px solid '+tr.bd+';border-radius:12px;padding:9px;margin-bottom:7px;display:flex;justify-content:space-between;align-items:center');
+      cr.appendChild(htm('div','',c.name+' ('+tr.name+' • '+(c.trips||0)+' chuyến)'));
+      cr.appendChild(htm('button','border:none;background:#00b14f;color:#fff;padding:6px 11px;border-radius:9px;font-size:12px;font-weight:700','Đặt xe',function(){
+        if(document.getElementById('pname')) document.getElementById('pname').value=c.name;
+        if(document.getElementById('pphone')) document.getElementById('pphone').value=c.phone||'';
+        if(document.getElementById('ppick')&&c.pickTxt) document.getElementById('ppick').value=c.pickTxt;
+        if(document.getElementById('pdrop')&&c.dropTxt) document.getElementById('pdrop').value=c.dropTxt;
+        document.getElementById('vipProModal').style.display='none';
+        if(typeof switchTab==='function') switchTab('tabPax');
+      }));
+      box.appendChild(cr);
+    });
+    document.getElementById('vipProModal').style.display='flex';
+  };
 
-    var pill = document.getElementById('homePaxPill');
-    var txt = act.length ? (act.length + ' khách (' + onB + ' trên xe, ' + wait + ' chờ)') : '0 khách chờ';
-    if(pill){
-      pill.textContent = txt;
-      pill.style.background = act.length ? '#fef3c7' : '#dcfce7';
-      pill.style.color = act.length ? '#b45309' : '#15803d';
-    }else{
-      document.querySelectorAll('span').forEach(function(sp){
-        if(sp.textContent.indexOf('khách chờ') !== -1 || sp.textContent.indexOf('trên xe') !== -1){
-          sp.textContent = txt;
-        }
+  window.editVipTiers=function(){
+    document.getElementById('vpTitle').textContent='⚙️ Cài Đặt Mốc VIP';
+    var box=document.getElementById('vpBody'); box.innerHTML=''; box.style.fontSize='12px';
+    function addRow(lbl,ids,vals){
+      box.appendChild(htm('b','display:block;margin-top:6px',lbl));
+      var r=htm('div','display:flex;gap:5px;margin-top:3px');
+      ids.forEach(function(id,i){
+        var inp=htm('input','width:100%;padding:8px;border:1px solid #cbd5e1;border-radius:8px'); inp.id=id; inp.type='number'; inp.value=vals[i]; r.appendChild(inp);
       });
+      box.appendChild(r);
+    }
+    addRow('🥈 Hạng Bạc (Chuyến / Ghép / Bao):',['ts1','ts2','ts3'],[tiers.silver.min,tiers.silver.ghep,tiers.silver.bao]);
+    addRow('🥇 Hạng Vàng (Chuyến / Ghép / Bao):',['tg1','tg2','tg3'],[tiers.gold.min,tiers.gold.ghep,tiers.gold.bao]);
+    addRow('💎 Kim Cương (Chuyến / Ghép / Bao):',['td1','td2','td3'],[tiers.diamond.min,tiers.diamond.ghep,tiers.diamond.bao]);
+    box.appendChild(htm('button','width:100%;padding:12px;border:none;background:#00b14f;color:#fff;border-radius:12px;font-weight:700;margin-top:12px','💾 LƯU MỐC VIP',function(){
+      tiers={
+        silver:{min:+document.getElementById('ts1').value||3,ghep:+document.getElementById('ts2').value||0,bao:+document.getElementById('ts3').value||0},
+        gold:{min:+document.getElementById('tg1').value||6,ghep:+document.getElementById('tg2').value||0,bao:+document.getElementById('tg3').value||0},
+        diamond:{min:+document.getElementById('td1').value||10,ghep:+document.getElementById('td2').value||0,bao:+document.getElementById('td3').value||0}
+      };
+      sv('tx_tiers',tiers); openSavedCustModal();
+    }));
+  };
+
+  window.openDriverProfileModal=function(){
+    drv=ld('tx_driver',drv); bnk=ld('tx_bank',bnk);
+    document.getElementById('vpTitle').textContent='🪪 Hồ Sơ Tài Xế & Tài Khoản QR';
+    var box=document.getElementById('vpBody'); box.innerHTML=''; box.style.fontSize='12px';
+    function addF(lbl,id,val,ph){
+      box.appendChild(htm('b','display:block;margin-top:6px',lbl));
+      var i=htm('input','width:100%;padding:9px;border:1.5px solid #cbd5e1;border-radius:10px;margin-top:3px;font-size:13px'); i.id=id; i.value=val||''; i.placeholder=ph||''; box.appendChild(i);
+    }
+    addF('Tên tài xế:','vDrN',drv.name,'VD: Lê Trọng Huyền');
+    addF('Biển số xe:','vDrP',drv.plate,'VD: 99A-123.45');
+    addF('Dòng xe:','vDrC',drv.car,'VD: Xe 4 chỗ đời mới');
+    box.appendChild(htm('b','display:block;margin-top:6px','Ngân hàng nhận VietQR:'));
+    var sel=htm('select','width:100%;padding:9px;border:1.5px solid #cbd5e1;border-radius:10px;margin-top:3px;font-size:13px;background:#fff'); sel.id='vDrB';
+    [['MB','MB Bank'],['VCB','Vietcombank'],['TCB','Techcombank'],['BIDV','BIDV'],['ICB','VietinBank'],['ACB','ACB'],['VPB','VPBank'],['VBA','Agribank']].forEach(function(x){
+      var o=document.createElement('option'); o.value=x[0]; o.textContent=x[1]; sel.appendChild(o);
+    });
+    sel.value=bnk.bank||'MB'; box.appendChild(sel);
+    addF('Số tài khoản:','vDrA',bnk.acc,'Nhập số tài khoản...');
+    addF('Chủ tài khoản (Không dấu):','vDrAN',bnk.name,'VD: LE TRONG HUYEN');
+    box.appendChild(htm('button','width:100%;padding:12px;border:none;background:#00b14f;color:#fff;border-radius:12px;font-weight:700;margin-top:12px','💾 LƯU HỒ SƠ & STK',function(){
+      drv={name:document.getElementById('vDrN').value.trim(),plate:document.getElementById('vDrP').value.trim().toUpperCase(),car:document.getElementById('vDrC').value.trim()||'Xe 4 chỗ'};
+      bnk={bank:document.getElementById('vDrB').value,acc:document.getElementById('vDrA').value.trim(),name:document.getElementById('vDrAN').value.trim().toUpperCase()};
+      sv('tx_driver',drv); sv('tx_bank',bnk);
+      if(typeof bankCfg!=='undefined') bankCfg=bnk;
+      if(typeof driverCfg!=='undefined') driverCfg=drv;
+      document.getElementById('vipProModal').style.display='none';
+      alert('✅ Đã lưu hồ sơ & tài khoản VietQR!');
+    }));
+    document.getElementById('vipProModal').style.display='flex';
+  };
+
+  // Thống nhất 1 mã vùng giao diện cho 4 nút dưới cùng & các thẻ Trang chủ
+  var realTabs = Array.from(document.querySelectorAll('.tab, [id^="tab"]')).filter(function(el){
+    return el.tagName==='DIV' && el.id && el.id.toLowerCase().indexOf('nav')===-1;
+  });
+  var origSwitch = typeof window.switchTab==='function' ? window.switchTab : null;
+  function goTab(id){
+    if(origSwitch) origSwitch(id);
+    realTabs.forEach(function(t){
+      var show = (t.id===id);
+      t.style.display = show ? 'block' : 'none';
+      if(show) t.classList.add('active'); else t.classList.remove('active');
+    });
+    window.scrollTo(0,0);
+  }
+
+  var nav = document.querySelector('nav, .bnav, .bottom-nav, [style*="bottom:0"], [style*="bottom: 0"]');
+  if(nav){
+    nav.style.cssText='position:fixed;bottom:0;left:0;right:0;background:#fff;display:flex;border-top:1px solid #e2e8f0;padding:10px 6px 12px;z-index:800;box-shadow:0 -1px 6px rgba(0,0,0,.03)';
+    nav.innerHTML='';
+    var menus=[
+      {ico:'🏠',txt:'Trang chủ',tab:'tabHome'},
+      {ico:'📍',txt:'Đón/Trả',tab:'tabPax'},
+      {ico:'🎁',txt:'Khuyến mại',fn:openSavedCustModal},
+      {ico:'🪪',txt:'Hồ sơ & STK',fn:openDriverProfileModal}
+    ];
+    menus.forEach(function(m,i){
+      var b=htm('button','flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;border:none;background:transparent;font-size:12px;font-weight:'+(i===0?'700':'600')+';color:'+(i===0?'#00b14f':'#475569')+';cursor:pointer;padding:2px 0');
+      b.innerHTML='<span style="font-size:24px;line-height:1.1">'+m.ico+'</span><span>'+m.txt+'</span>';
+      b.onclick=function(){
+        if(m.tab){
+          Array.from(nav.children).forEach(function(c){c.style.color='#475569';c.style.fontWeight='600';});
+          b.style.color='#00b14f'; b.style.fontWeight='700';
+          goTab(m.tab);
+          if(m.tab==='tabPax' && typeof renderPax==='function') renderPax();
+          if(m.tab==='tabHome' && typeof syncHome==='function') syncHome();
+        }else if(m.fn) m.fn();
+      };
+      nav.appendChild(b);
+    });
+  }
+
+  // Tự động tích chuyến, xếp hạng VIP & giảm giá khi thêm/trả khách
+  if(typeof addPax==='function'){
+    var _origAdd=addPax;
+    window.addPax=async function(){
+      var nm=document.getElementById('pname')?document.getElementById('pname').value.trim():'';
+      var ph=document.getElementById('pphone')?document.getElementById('pphone').value.trim():'';
+      var pk=document.getElementById('ppick')?document.getElementById('ppick').value.trim():'';
+      var dp=document.getElementById('pdrop')?document.getElementById('pdrop').value.trim():'';
+      var ex=custs.find(function(x){return (ph&&x.phone===ph)||(nm&&x.name===nm);});
+      var tr=getVipTier(ex?ex.trips:0);
+      await _origAdd.apply(this,arguments);
+      if(nm||ph){
+        custs=custs.filter(function(x){return x.phone!==ph&&x.name!==nm;});
+        custs.unshift({name:nm,phone:ph,trips:ex?(ex.trips||0):0,pickTxt:pk,dropTxt:dp});
+        sv('tx_custs',custs);
+        if(typeof pax!=='undefined'&&pax.length){
+          var lastP=pax[pax.length-1];
+          var disc=(lastP.mode==='bao')?tr.bao:tr.ghep;
+          if(disc>0&&lastP){
+            var curF=lastP.customFare!=null?lastP.customFare:calcFare(lastP.km||0);
+            lastP.customFare=Math.max(0,curF-disc);
+            sv('tx_pax',pax);
+            if(typeof renderPax==='function') renderPax();
+            alert('🎉 '+tr.name+': Tự động giảm '+disc.toLocaleString('vi-VN')+'đ cho khách '+nm+'!');
+          }
+        }
+      }
+    };
+  }
+
+  function syncCounts(){
+    var list=(typeof pax!=='undefined'&&Array.isArray(pax))?pax:[];
+    var act=list.filter(function(p){return !p.done;});
+    var onB=act.filter(function(p){return p.picked;}).length, wait=act.filter(function(p){return !p.picked;}).length;
+    var pill=document.getElementById('homePaxPill');
+    if(pill){
+      pill.textContent=act.length?(act.length+' khách ('+onB+' trên xe, '+wait+' chờ)'):'0 khách chờ';
+      pill.style.background=act.length?'#fef3c7':'#dcfce7';
+      pill.style.color=act.length?'#b45309':'#15803d';
     }
   }
-
-  if(typeof renderPax === 'function'){
-    var _origRP = renderPax;
-    window.renderPax = function(){
-      _origRP.apply(this, arguments);
-      updateAllCounts();
-    };
-  }
-  if(typeof syncHome === 'function'){
-    var _origSH = syncHome;
-    window.syncHome = function(){
-      _origSH.apply(this, arguments);
-      updateAllCounts();
-    };
-  }
-
-  setTimeout(function(){
-    if(typeof renderPax === 'function') renderPax();
-    if(typeof syncHome === 'function') syncHome();
-    updateAllCounts();
-  }, 200);
+  if(typeof renderPax==='function'){ var _rp=renderPax; window.renderPax=function(){_rp.apply(this,arguments);syncCounts();}; }
+  if(typeof renderPax==='function') renderPax();
+  if(typeof syncHome==='function') syncHome();
+  syncCounts();
 })();
 </script>
 <script>
 (function(){
-  var nav = document.querySelector('nav, .bnav, .bottom-nav, [style*="bottom:0"], [style*="bottom: 0"]');
-  if(!nav){
-    document.querySelectorAll('div, nav').forEach(function(el){
-      if(el.textContent.indexOf('Trang chủ') !== -1 && el.textContent.indexOf('Đón/Trả') !== -1 && el.offsetHeight > 40 && el.offsetHeight < 100){
-        nav = el;
-      }
-    });
-  }
-  if(!nav) return;
+  window.renderHist = function(){
+    var tab = document.getElementById('tabRev') || Array.from(document.querySelectorAll('div')).find(function(d){ return d.id && d.id.toLowerCase().indexOf('rev') !== -1 && d.tagName === 'DIV'; });
+    if(!tab) return;
+    var list = [];
+    try{ list = JSON.parse(localStorage.getItem('tx_hist') || '[]'); }catch(e){}
+    var tin = list.filter(function(x){ return x.t === 'in'; }).reduce(function(s,x){ return s + (Number(x.amt)||0); }, 0);
+    var tout = list.filter(function(x){ return x.t === 'out'; }).reduce(function(s,x){ return s + (Number(x.amt)||0); }, 0);
 
-  nav.style.cssText = 'position:fixed;bottom:0;left:0;right:0;background:#fff;display:flex;border-top:1px solid #e2e8f0;padding:10px 6px 12px;z-index:800;box-shadow:0 -1px 6px rgba(0,0,0,.03)';
-  nav.innerHTML = '';
+    var h = '<div style="display:flex;justify-content:space-between;align-items:center;padding:14px 16px 6px">'
+      + '<b style="font-size:16px;color:#0f172a">💰 Sổ Doanh Thu & Chi Phí</b>'
+      + '<button type="button" onclick="if(confirm(\'Xóa toàn bộ sổ thu chi?\')){localStorage.setItem(\'tx_hist\',\'[]\');if(typeof hist!==\'undefined\')hist=[];renderHist();if(typeof syncHome===\'function\')syncHome();}" style="border:none;background:#ef4444;color:#fff;padding:7px 14px;border-radius:10px;font-weight:700;font-size:12px">Xóa sổ</button></div>'
+      + '<div style="background:#fff;border-radius:16px;padding:14px 8px;margin:10px 14px;display:grid;grid-template-columns:1fr 1fr 1fr;text-align:center;box-shadow:0 2px 8px rgba(0,0,0,.04)">'
+      + '<div><div style="font-size:11px;color:#64748b">Tổng thu</div><b style="font-size:15px;color:#00b14f">+' + tin.toLocaleString('vi-VN') + 'đ</b></div>'
+      + '<div><div style="font-size:11px;color:#64748b">Chi phí</div><b style="font-size:15px;color:#ef4444">-' + tout.toLocaleString('vi-VN') + 'đ</b></div>'
+      + '<div><div style="font-size:11px;color:#64748b">Lãi ròng</div><b style="font-size:15px;color:#0284c7">' + (tin - tout).toLocaleString('vi-VN') + 'đ</b></div></div>'
+      + '<div style="background:#fff;border-radius:16px;padding:12px;margin:10px 14px;box-shadow:0 2px 8px rgba(0,0,0,.04)">'
+      + '<div style="font-size:12px;font-weight:700;color:#00b14f;margin-bottom:8px">+ Ghi chi phí nhanh</div>'
+      + '<div style="display:flex;gap:6px">'
+      + '<select id="quickExpCat" style="padding:8px;border:1.5px solid #cbd5e1;border-radius:10px;font-size:12px;font-weight:600"><option>⚡ Sạc điện</option><option>⛽ Đổ xăng</option><option>🛣️ Cầu đường</option><option>🧾 Chi khác</option></select>'
+      + '<input id="quickExpAmt" type="number" placeholder="Số tiền (VNĐ)" style="flex:1;padding:8px;border:1.5px solid #cbd5e1;border-radius:10px;font-size:12px">'
+      + '<button type="button" onclick="addQuickExp()" style="border:none;background:#ef4444;color:#fff;padding:0 14px;border-radius:10px;font-weight:700;font-size:12px">+ Chi</button></div></div>'
+      + '<div style="padding:4px 14px 20px">';
 
-  var items = [
-    {ico:'🏠', txt:'Trang chủ', tab:'tabHome'},
-    {ico:'📍', txt:'Đón/Trả', tab:'tabPax'},
-    {ico:'🎁', txt:'Khuyến mại', fn:function(){
-      if(typeof openSavedCustModal==='function') openSavedCustModal();
-      else if(typeof appAlert==='function') appAlert('🎁 Khuyến mại','Chưa có khách quen nào.');
-    }},
-    {ico:'🪪', txt:'Hồ sơ & STK', fn:function(){
-      if(typeof openDriverProfileModal==='function') openDriverProfileModal();
-      else if(typeof appAlert==='function') appAlert('🪪 Hồ sơ & STK','Mở mục Cài đặt trên Trang chủ.');
-    }}
-  ];
+    if(!list.length){
+      h += '<p style="text-align:center;color:#64748b;padding:20px;font-size:13px">Chưa có giao dịch thu chi nào</p>';
+    }else{
+      list.forEach(function(item){
+        var isIn = item.t === 'in';
+        h += '<div style="background:#fff;border-radius:14px;padding:12px 14px;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;box-shadow:0 2px 6px rgba(0,0,0,.04);border-left:4px solid ' + (isIn ? '#00b14f' : '#ef4444') + '">'
+          + '<div><div style="font-size:11px;color:#64748b">' + (item.time || '') + '</div><div style="font-weight:700;font-size:13px;color:#0f172a">' + (item.desc || '') + '</div></div>'
+          + '<b style="font-size:14px;color:' + (isIn ? '#00b14f' : '#ef4444') + '">' + (isIn ? '+' : '-') + (Number(item.amt)||0).toLocaleString('vi-VN') + 'đ</b></div>';
+      });
+    }
+    h += '</div>';
+    tab.innerHTML = h;
+  };
 
-  items.forEach(function(it, idx){
-    var b = document.createElement('button');
-    b.type = 'button';
-    b.style.cssText = 'flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;border:none;background:transparent;font-size:12px;font-weight:'+(idx===0?'700':'600')+';color:'+(idx===0?'#00b14f':'#475569')+';cursor:pointer;padding:2px 0';
-    b.innerHTML = '<span style="font-size:24px;line-height:1.1">'+it.ico+'</span><span>'+it.txt+'</span>';
-    b.onclick = function(){
-      Array.from(nav.children).forEach(function(c){ c.style.color='#475569'; c.style.fontWeight='600'; });
-      if(it.tab){
-        b.style.color='#00b14f'; b.style.fontWeight='700';
-        if(typeof switchTab==='function') switchTab(it.tab);
-      }else if(it.fn){
-        it.fn();
-      }
-    };
-    nav.appendChild(b);
-  });
+  window.addQuickExp = function(){
+    var amt = parseFloat(document.getElementById('quickExpAmt').value);
+    if(isNaN(amt) || amt <= 0) return alert('Vui lòng nhập số tiền chi phí!');
+    var cat = document.getElementById('quickExpCat').value;
+    var list = [];
+    try{ list = JSON.parse(localStorage.getItem('tx_hist') || '[]'); }catch(e){}
+    var now = new Date();
+    var tm = now.toLocaleTimeString('vi-VN',{hour:'2-digit',minute:'2-digit'}) + ' ' + now.toLocaleDateString('vi-VN');
+    list.unshift({id:Date.now(), t:'out', time:tm, desc:cat, amt:amt});
+    localStorage.setItem('tx_hist', JSON.stringify(list));
+    if(typeof hist !== 'undefined') hist = list;
+    renderHist();
+    if(typeof syncHome === 'function') syncHome();
+  };
+
+  if(typeof renderHist === 'function') renderHist();
 })();
 </script>
 
