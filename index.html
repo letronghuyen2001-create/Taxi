@@ -332,22 +332,48 @@ L.tileLayer(gBase + 'm&x={x}&y={y}&z={z}', {maxZoom:20}).addTo(mMap);
   mMarker=L.circleMarker(carC,{radius:8,color:'#fff',weight:2,fillColor:'#00b14f',fillOpacity:1}).addTo(mMap);
   mLine=L.polyline([],{color:'#00b14f',weight:5}).addTo(mMap);
 }
-
+let lastRouteT = 0;
 function startGPS(){
   const g=document.getElementById('gps');
   if(!navigator.geolocation){g.textContent='Không GPS';g.className='badge err';return;}
-  navigator.geolocation.watchPosition(p=>{
+  navigator.geolocation.watchPosition(async p=>{
     const {latitude:la,longitude:lo,accuracy:ac,speed:sp}=p.coords;
     g.textContent=`GPS tốt (±${Math.round(ac)}m)`;g.className='badge ok';
     carC=[la,lo];if(mMarker)mMarker.setLatLng(carC);
     if(mMap&&(st==='RUNNING'||!lastC))mMap.setView(carC,16);
     document.getElementById('sdsp').textContent=`${sp?Math.round(sp*3.6):0} km/h`;
+
     if(st==='RUNNING'&&ac<=35){
       if(lastC){
         const d=hav(lastC[0],lastC[1],la,lo);
         if(d>=0.005){tKm+=d;mCoords.push(carC);if(mLine)mLine.setLatLngs(mCoords);lastC=carC;updMeter();}
       }else{lastC=carC;mCoords.push(carC);}
     }else if(st==='RUNNING'&&!lastC)lastC=carC;
+
+    let changed=false;
+    pax.forEach(px=>{
+      if(px.picked){
+        px.drops.forEach(dr=>{
+          if(!dr.done){
+            if(!dr.passedBots)dr.passedBots=[];
+            BOTS.forEach(b=>{
+              if(hav(la,lo,b[1],b[2])<=0.35 && !dr.passedBots.some(x=>x.n===b[0])){
+                dr.passedBots.push({n:b[0]+' (✓ Đã qua)',f:b[3]});
+                changed=true;
+              }
+            });
+          }
+        });
+      }
+    });
+
+    if(Date.now()-lastRouteT>15000 && pax.some(x=>!x.picked||x.drops.some(d=>!d.done))){
+      lastRouteT=Date.now();
+      await recalcAll();
+    }else if(changed){
+      localStorage.setItem('tx_pax',JSON.stringify(pax));
+      renderPax();
+    }
   },()=>{g.textContent='Lỗi GPS';g.className='badge err';},{enableHighAccuracy:true,maximumAge:1000});
 }
 
