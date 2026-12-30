@@ -1007,6 +1007,94 @@ if(navigator.geolocation){
   },function(){document.getElementById('gpsBdg').textContent='🛰️ Bật vị trí';},{enableHighAccuracy:true});
 }
 syncHome();renderPax();renderMeter();
+function openDailyReport(){
+  var todayStr = new Date().toLocaleDateString('vi-VN');
+  document.getElementById('exTitle').textContent = '📊 Báo Cáo Thu Chi Ngày ' + todayStr;
+  var body = document.getElementById('exBody'); body.innerHTML = '';
+
+  var dayList = hist.filter(function(x){ return x.time && x.time.indexOf(todayStr) !== -1; });
+  var ins = dayList.filter(function(x){ return x.t === 'in'; });
+  var outs = dayList.filter(function(x){ return x.t === 'out'; });
+
+  var totIn = ins.reduce(function(s,x){ return s + x.amt; }, 0);
+  var totOut = outs.reduce(function(s,x){ return s + x.amt; }, 0);
+  var net = totIn - totOut;
+
+  var cashSum = ins.filter(function(x){ return x.desc.indexOf('Tiền mặt') !== -1 || x.desc.indexOf('Đồng hồ') !== -1; }).reduce(function(s,x){ return s + x.amt; }, 0);
+  var qrSum = ins.filter(function(x){ return x.desc.indexOf('Chuyển khoản') !== -1; }).reduce(function(s,x){ return s + x.amt; }, 0);
+  var debtSum = ins.filter(function(x){ return x.desc.indexOf('Khách nợ') !== -1; }).reduce(function(s,x){ return s + x.amt; }, 0);
+
+  var baoC = ins.filter(function(x){ return x.svc === 'bao'; }).length;
+  var ghepC = ins.filter(function(x){ return x.svc === 'ghep'; }).length;
+  var mtrC = ins.filter(function(x){ return x.svc === 'meter'; }).length;
+
+  body.appendChild(htm('div',{css:'background:#f0fdf4;border:1.5px solid #86efac;border-radius:14px;padding:12px;margin-bottom:10px;text-align:center'},[
+    htm('div',{css:'font-size:11px;font-weight:700;color:#166534',txt:'LÃI RÒNG THỰC TẾ HÔM NAY (' + ins.length + ' CHUYẾN)'}),
+    htm('b',{css:'font-size:28px;color:#00b14f;display:block;margin-top:4px',txt:net.toLocaleString('vi-VN') + 'đ'})
+  ]));
+
+  body.appendChild(htm('div',{css:'background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:10px;margin-bottom:10px;font-size:12px;line-height:1.7'},[
+    htm('div',{txt:'🚖 Số chuyến: ' + baoC + ' Bao xe • ' + ghepC + ' Xe ghép • ' + mtrC + ' Đồng hồ'}),
+    htm('div',{txt:'💵 Tiền mặt: ' + cashSum.toLocaleString('vi-VN') + 'đ | 🏦 QR: ' + qrSum.toLocaleString('vi-VN') + 'đ'}),
+    debtSum > 0 ? htm('div',{css:'color:#dc2626;font-weight:700',txt:'⚠️ Khách nợ chưa thu: ' + debtSum.toLocaleString('vi-VN') + 'đ'}) : null,
+    htm('div',{css:'color:#00b14f;font-weight:700',txt:'➕ Tổng doanh thu: +' + totIn.toLocaleString('vi-VN') + 'đ'}),
+    htm('div',{css:'color:#ef4444;font-weight:700',txt:'➖ Tổng chi phí (' + outs.length + ' khoản): -' + totOut.toLocaleString('vi-VN') + 'đ'})
+  ]));
+
+  var repTxt = '📊 BÁO CÁO THU CHI CUỐI NGÀY (' + todayStr + ')\n'
+    + '• Xe: ' + driverCfg.car + ' ' + driverCfg.plate + '\n'
+    + '• Tổng chuyến: ' + ins.length + ' chuyến (' + baoC + ' bao, ' + ghepC + ' ghép, ' + mtrC + ' lẻ)\n'
+    + '• Tổng thu: +' + totIn.toLocaleString('vi-VN') + 'đ (TM: ' + cashSum.toLocaleString('vi-VN') + 'đ, QR: ' + qrSum.toLocaleString('vi-VN') + 'đ)\n'
+    + (debtSum > 0 ? '• Khách nợ: ' + debtSum.toLocaleString('vi-VN') + 'đ\n' : '')
+    + '• Chi phí: -' + totOut.toLocaleString('vi-VN') + 'đ\n'
+    + '👉 LÃI RÒNG CUỐI NGÀY: ' + net.toLocaleString('vi-VN') + 'đ';
+
+  body.appendChild(htm('button',{cls:'btn btn-p',css:'width:100%;font-size:14px;padding:13px',txt:'📋 Copy báo cáo gửi Zalo',clk:function(){
+    if(navigator.clipboard) navigator.clipboard.writeText(repTxt);
+    appAlert('📊 Đã Copy','Đã sao chép báo cáo cuối ngày! Bạn mở Zalo và dán vào Cloud của tôi hoặc gửi gia đình nhé.');
+  }}));
+  document.getElementById('extraModal').classList.add('open');
+}
+
+var _origRenderHist = renderHist;
+renderHist = function(){
+  _origRenderHist();
+  var hdr = document.querySelector('#tabRev > div:first-child');
+  if(hdr && !document.getElementById('btnDayRep')){
+    var b = htm('button',{id:'btnDayRep',cls:'btn btn-b',css:'padding:7px 10px;border-radius:10px;font-size:12px;margin-left:auto;margin-right:6px',txt:'📊 Báo cáo ngày',clk:openDailyReport});
+    hdr.insertBefore(b, hdr.lastChild);
+  }
+};
+function copyPromoMsg(code, val){
+  var drvName = driverCfg.name ? ('Tài xế ' + driverCfg.name) : 'Xe Dịch Vụ';
+  var carInfo = (driverCfg.car || 'Xe đời mới') + (driverCfg.plate ? (' • BKS: ' + driverCfg.plate) : '');
+  var msg = '🎁 TRI ÂN KHÁCH HÀNG THÂN THIẾT\n'
+    + '━━━━━━━━━━━━━━━━━━\n'
+    + '🎟️ Mã ưu đãi: ' + code + '\n'
+    + '💰 Giảm trực tiếp: ' + val.toLocaleString('vi-VN') + 'đ cho chuyến xe tiếp theo\n'
+    + '🚘 Phương tiện: ' + carInfo + '\n'
+    + '👨‍✈️ Phụ trách: ' + drvName + '\n'
+    + '━━━━━━━━━━━━━━━━━━\n'
+    + 'Xe đời mới, sạch sẽ, đón trả tận nơi đúng giờ. Anh/chị đặt xe chỉ cần gửi mã này cho em để được giảm giá ngay nhé ạ!';
+  if(navigator.clipboard) navigator.clipboard.writeText(msg);
+  appAlert('🎟️ Đã Copy Tin Nhắn', 'Đã sao chép mẫu tin nhắn tặng mã <b>' + code + '</b> chuyên nghiệp! Bạn dán gửi Zalo cho khách nhé.');
+}
+
+var _origOpenCust = openSavedCustModal;
+openSavedCustModal = function(){
+  _origOpenCust();
+  document.querySelectorAll('#exBody button').forEach(function(b){
+    if(b.textContent.indexOf('Zalo') !== -1){
+      var rowTxt = b.parentNode.parentNode.textContent;
+      var m = rowTxt.match(/^([A-Z0-9]+)\s*\(-([\d\.]+)đ\)/);
+      if(m){
+        var c = m[1], v = Number(m[2].replace(/\./g, ''));
+        b.onclick = function(){ copyPromoMsg(c, v); };
+      }
+    }
+  });
+};
+
 </script>
 </body>
 </html>
