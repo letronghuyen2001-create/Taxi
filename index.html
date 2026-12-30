@@ -109,7 +109,7 @@ body{background:var(--bg);color:var(--t);height:100dvh;display:flex;flex-directi
       <div class="big-ico">🗺️</div>
     </div>
   </div>
-
+  
   <div class="sec-hd"><h2>Tiện ích tài xế</h2><span style="font-size:12px;color:var(--p);font-weight:600">Hành chính 2026</span></div>
   <div class="grid4">
     <div class="mini-item" onclick="openQuoteModal()"><div class="mini-box">🧮</div><span>Báo giá nhanh</span></div>
@@ -167,29 +167,29 @@ body{background:var(--bg);color:var(--t);height:100dvh;display:flex;flex-directi
   </div>
 </div>
 
-<!-- TAB 4: DOANH THU & LÃI -->
-<div id="t-h" class="cnt">
-  <div class="sub-hd"><span>💰 Sổ Doanh Thu & Chi Phí</span><button class="sbtn" style="background:var(--d)" onclick="clearH()">Xóa sổ</button></div>
+<!-- TAB 3: ĐÓN / TRẢ KHÁCH -->
+<div id="t-p" class="cnt">
+  <div class="sub-hd"><span>📍 Lộ trình Đón / Trả (<b id="pcnt">0</b>)</span><button class="sbtn" onclick="recalcAll()">🔄 Tính lại</button></div>
   <div class="pad">
-    <div class="card" style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;text-align:center">
-      <div><p style="font-size:11px;color:var(--m)">Tổng thu</p><b id="htot" style="color:var(--p);font-size:14px">0đ</b></div>
-      <div><p style="font-size:11px;color:var(--m)">Chi phí</p><b id="hexp" style="color:var(--d);font-size:14px">0đ</b></div>
-      <div><p style="font-size:11px;color:var(--m)">Lãi ròng</p><b id="hnet" style="color:#0284c7;font-size:14px">0đ</b></div>
-    </div>
     <div class="card">
-      <h3 style="font-size:13px;color:var(--p);margin-bottom:8px">+ Ghi chi phí (Sạc điện, Đổ xăng, Cầu đường...)</h3>
+      <h3 id="ftitle" style="font-size:13px;color:var(--p);margin-bottom:8px">Thêm khách (Hỗ trợ tên xã/phường mới)</h3>
+      <div class="r2">
+        <div class="fg"><input id="pname" placeholder="Tên khách"></div>
+        <div class="fg"><input id="pphone" type="tel" placeholder="Số điện thoại"></div>
+      </div>
+      <div class="fg">
+        <div class="ir"><input id="ppick" placeholder="Điểm ĐÓN (Dán tọa độ Zalo / địa chỉ)" oninput="ac(this,'psug')"><button class="sbtn" onclick="openMap('ppick')">🗺️ Bản đồ</button></div>
+        <div id="psug" class="sug"></div>
+      </div>
+      <div id="dlist"></div>
+      <button class="btn btn-o btn-f" style="width:100%;padding:8px;font-size:12px;margin-bottom:8px;border:1px dashed #94a3b8" onclick="addDInput()">+ Thêm điểm trả khác</button>
       <div class="ir">
-        <select id="etype" style="padding:9px;border-radius:10px;border:1px solid #cbd5e1;font-size:13px;background:#f8fafc">
-          <option value="⚡ Sạc điện">⚡ Sạc điện</option>
-          <option value="⛽ Đổ xăng">⛽ Đổ xăng</option>
-          <option value="🛣️ Cầu đường">🛣️ Cầu đường</option>
-          <option value="🧾 Chi khác">🧾 Chi khác</option>
-        </select>
-        <input id="eamt" type="number" placeholder="Số tiền (VNĐ)" style="flex:1;padding:9px;border-radius:10px;border:1px solid #cbd5e1;font-size:13px">
-        <button class="sbtn" style="background:var(--d)" onclick="addExp()">+ Chi</button>
+        <button id="savepbtn" class="btn btn-s" style="flex:1" onclick="saveP()">+ LƯU VÀO LỘ TRÌNH</button>
+        <button id="cancelpbtn" class="btn btn-o" style="display:none" onclick="resetForm()">Hủy</button>
       </div>
     </div>
-    <div id="hlist" style="display:flex;flex-direction:column;gap:8px"></div>
+    <div id="plist" style="display:flex;flex-direction:column;gap:8px"></div>
+    <button class="btn btn-o" style="margin-top:8px" onclick="clearP()">Xóa hết danh sách</button>
   </div>
 </div>
 
@@ -367,7 +367,7 @@ function startGPS(){
         });
       }
     });
-
+    
     if(Date.now()-lastRouteT>15000 && pax.some(x=>!x.picked||x.drops.some(d=>!d.done))){
       lastRouteT=Date.now();
       await recalcAll();
@@ -500,7 +500,6 @@ function ac(inp,sid){
     }else box.style.display='none';
   },400);
 }
-
 function addDInput(val=''){
   dCnt++;const id='dinp_'+dCnt,sid='dsug_'+dCnt;
   const div=document.createElement('div');div.className='fg drow';
@@ -1006,7 +1005,7 @@ renderPax = function(){
         if(botFee > maxBot) maxBot = botFee;
         if(km > maxKm) maxKm = km;
       }
-
+      
       const botNames=(d.bots||[]).map(b=>`${b.n} (${(b.f/1000)}k)`).join(', ');
       const priceHtml = d.km==null ? 'Đang đo...' : (d.done ? `<span style="color:#64748b">${tot.toLocaleString('vi-VN')}đ 🔒</span>` : `<span style="color:var(--p);cursor:pointer;text-decoration:underline" onclick="editSeatFare(${p.id},${di},${tot})">${tot.toLocaleString('vi-VN')}đ ✏️</span>`);
       const editDropBtn = d.done ? '' : `<button onclick="openEditLoc(${p.id},'drop',${di})" style="border:none;background:#e2e8f0;color:#334155;font-size:10px;padding:2px 6px;border-radius:6px;margin-left:4px;cursor:pointer">🗺️ Đổi điểm trả</button>`;
@@ -2063,5 +2062,210 @@ function openTierConfig(){
     <div id="uiDlgB" style="display:flex;gap:8px;justify-content:flex-end"></div>
   </div>
 </div>
+<style>
+.bnav{padding:10px 6px 12px !important;border-top:1px solid #e2e8f0 !important;box-shadow:0 -1px 6px rgba(0,0,0,.03) !important;background:#fff !important}
+.nbtn{background:transparent !important;border-radius:0 !important;gap:4px !important;font-size:12px !important;color:#475569 !important;font-weight:600 !important}
+.nbtn span:first-child{font-size:24px !important;line-height:1.1 !important}
+.nbtn.active{background:transparent !important;color:#00b14f !important;font-weight:700 !important}
+</style>
+<script>
+(function(){
+  var nav = document.querySelector('.bnav');
+  if(!nav) return;
+  nav.innerHTML = '';
+  var items = [
+    {id:'navHome', ico:'🏠', txt:'Trang chủ', fn:function(){ if(typeof switchTab==='function') switchTab('tabHome'); }},
+    {id:'navPax', ico:'📍', txt:'Đón/Trả', fn:function(){ if(typeof switchTab==='function') switchTab('tabPax'); }},
+    {id:'navPromo', ico:'🎁', txt:'Khuyến mại', fn:function(){
+      if(typeof openSavedCustModal==='function') openSavedCustModal();
+      else if(typeof appAlert==='function') appAlert('🎁 Khuyến mại','Chưa có danh sách khách quen.');
+    }},
+    {id:'navProf', ico:'🪪', txt:'Hồ sơ & STK', fn:function(){
+      if(typeof openDriverProfileModal==='function') openDriverProfileModal();
+      else if(typeof appAlert==='function') appAlert('🪪 Hồ sơ & STK','Vui lòng mở mục Cài đặt trên Trang chủ.');
+    }}
+  ];
+  items.forEach(function(it, idx){
+    var b = document.createElement('button');
+    b.id = it.id;
+    b.className = 'nbtn' + (idx===0 ? ' active' : '');
+    b.innerHTML = '<span>' + it.ico + '</span><span>' + it.txt + '</span>';
+    b.onclick = function(){
+      document.querySelectorAll('.nbtn').forEach(function(x){ x.classList.remove('active'); });
+      if(idx < 2) b.classList.add('active');
+      it.fn();
+    };
+    nav.appendChild(b);
+  });
+})();
+</script>
+<style>
+.bnav{padding:10px 6px 12px !important;border-top:1px solid #e2e8f0 !important;box-shadow:0 -1px 6px rgba(0,0,0,.03) !important;background:#fff !important}
+.nbtn{background:transparent !important;border-radius:0 !important;gap:4px !important;font-size:12px !important;color:#475569 !important;font-weight:600 !important}
+.nbtn span:first-child{font-size:24px !important;line-height:1.1 !important}
+.nbtn.active{background:transparent !important;color:#00b14f !important;font-weight:700 !important}
+#fabCall{bottom:84px !important}
+</style>
+<script>
+(function(){
+  if(typeof cfg === 'undefined' || !cfg || isNaN(cfg.km1) || !cfg.km1){
+    cfg = {open:12000, openKm:1, km1:14000, km2:11500, wait:500, freeWait:5};
+    localStorage.setItem('tx_cfg', JSON.stringify(cfg));
+    if(typeof renderPax === 'function') renderPax();
+    if(typeof syncHome === 'function') syncHome();
+  }
+
+  var nav = document.querySelector('.bnav');
+  if(!nav) return;
+  nav.innerHTML = '';
+  var items = [
+    {id:'navHome', ico:'🏠', txt:'Trang chủ', fn:function(){ if(typeof switchTab==='function') switchTab('tabHome'); }},
+    {id:'navPax', ico:'📍', txt:'Đón/Trả', fn:function(){ if(typeof switchTab==='function') switchTab('tabPax'); }},
+    {id:'navPromo', ico:'🎁', txt:'Khuyến mại', fn:function(){
+      if(typeof openSavedCustModal==='function') openSavedCustModal();
+      else if(typeof appAlert==='function') appAlert('🎁 Khuyến mại','Chưa có danh sách khách quen.');
+    }},
+    {id:'navProf', ico:'🪪', txt:'Hồ sơ & STK', fn:function(){
+      if(typeof openDriverProfileModal==='function') openDriverProfileModal();
+      else if(typeof appAlert==='function') appAlert('🪪 Hồ sơ & STK','Vui lòng mở mục Cài đặt trên Trang chủ.');
+    }}
+  ];
+  items.forEach(function(it, idx){
+    var b = document.createElement('button');
+    b.id = it.id;
+    b.className = 'nbtn' + (idx===0 ? ' active' : '');
+    b.innerHTML = '<span>' + it.ico + '</span><span>' + it.txt + '</span>';
+    b.onclick = function(){
+      document.querySelectorAll('.nbtn').forEach(function(x){ x.classList.remove('active'); });
+      if(idx < 2) b.classList.add('active');
+      it.fn();
+    };
+    nav.appendChild(b);
+  });
+})();
+</script>
+<script>
+(function(){
+  if(typeof cfg === 'undefined' || !cfg) cfg = {};
+  if(!cfg.km1 || isNaN(cfg.km1)) cfg.km1 = 12000;
+  if(!cfg.km2 || isNaN(cfg.km2)) cfg.km2 = 9500;
+  if(cfg.open == null || isNaN(cfg.open)) cfg.open = 0;
+  if(cfg.openKm == null || isNaN(cfg.openKm)) cfg.openKm = 0;
+  if(!cfg.wait || isNaN(cfg.wait)) cfg.wait = 1000;
+  if(cfg.freeWait == null || isNaN(cfg.freeWait)) cfg.freeWait = 5;
+  localStorage.setItem('tx_cfg', JSON.stringify(cfg));
+
+  window.calcFare = function(km, wMin){
+    if(!wMin || isNaN(wMin)) wMin = 0;
+    if(!km || isNaN(km) || km <= 0) return 0;
+    var o = Number(cfg.open) || 0;
+    var ok = Number(cfg.openKm) || 0;
+    var k1 = Number(cfg.km1) || 12000;
+    var k2 = Number(cfg.km2) || 9500;
+    var w = Number(cfg.wait) || 1000;
+    var fw = Number(cfg.freeWait) || 5;
+    var f = km <= ok ? o : (km <= 30 ? o + (km - ok) * k1 : o + (30 - ok) * k1 + (km - 30) * k2);
+    var bw = Math.max(0, wMin - fw);
+    return Math.round((f + bw * w) / 1000) * 1000;
+  };
+
+  function updateAllCounts(){
+    var list = (typeof pax !== 'undefined' && Array.isArray(pax)) ? pax : [];
+    var act = list.filter(function(p){ return !p.done; });
+    var onB = act.filter(function(p){ return p.picked; }).length;
+    var wait = act.filter(function(p){ return !p.picked; }).length;
+
+    var hdr = document.getElementById('paxHdrCnt');
+    if(hdr) hdr.textContent = '📍 Lộ trình Đón / Trả (' + act.length + ')';
+    document.querySelectorAll('b, h2, h3, div').forEach(function(el){
+      if(el.children.length === 0 && el.textContent.indexOf('Lộ trình Đón / Trả (') !== -1){
+        el.textContent = '📍 Lộ trình Đón / Trả (' + act.length + ')';
+      }
+    });
+
+    var pill = document.getElementById('homePaxPill');
+    var txt = act.length ? (act.length + ' khách (' + onB + ' trên xe, ' + wait + ' chờ)') : '0 khách chờ';
+    if(pill){
+      pill.textContent = txt;
+      pill.style.background = act.length ? '#fef3c7' : '#dcfce7';
+      pill.style.color = act.length ? '#b45309' : '#15803d';
+    }else{
+      document.querySelectorAll('span').forEach(function(sp){
+        if(sp.textContent.indexOf('khách chờ') !== -1 || sp.textContent.indexOf('trên xe') !== -1){
+          sp.textContent = txt;
+        }
+      });
+    }
+  }
+
+  if(typeof renderPax === 'function'){
+    var _origRP = renderPax;
+    window.renderPax = function(){
+      _origRP.apply(this, arguments);
+      updateAllCounts();
+    };
+  }
+  if(typeof syncHome === 'function'){
+    var _origSH = syncHome;
+    window.syncHome = function(){
+      _origSH.apply(this, arguments);
+      updateAllCounts();
+    };
+  }
+
+  setTimeout(function(){
+    if(typeof renderPax === 'function') renderPax();
+    if(typeof syncHome === 'function') syncHome();
+    updateAllCounts();
+  }, 200);
+})();
+</script>
+<script>
+(function(){
+  var nav = document.querySelector('nav, .bnav, .bottom-nav, [style*="bottom:0"], [style*="bottom: 0"]');
+  if(!nav){
+    document.querySelectorAll('div, nav').forEach(function(el){
+      if(el.textContent.indexOf('Trang chủ') !== -1 && el.textContent.indexOf('Đón/Trả') !== -1 && el.offsetHeight > 40 && el.offsetHeight < 100){
+        nav = el;
+      }
+    });
+  }
+  if(!nav) return;
+
+  nav.style.cssText = 'position:fixed;bottom:0;left:0;right:0;background:#fff;display:flex;border-top:1px solid #e2e8f0;padding:10px 6px 12px;z-index:800;box-shadow:0 -1px 6px rgba(0,0,0,.03)';
+  nav.innerHTML = '';
+
+  var items = [
+    {ico:'🏠', txt:'Trang chủ', tab:'tabHome'},
+    {ico:'📍', txt:'Đón/Trả', tab:'tabPax'},
+    {ico:'🎁', txt:'Khuyến mại', fn:function(){
+      if(typeof openSavedCustModal==='function') openSavedCustModal();
+      else if(typeof appAlert==='function') appAlert('🎁 Khuyến mại','Chưa có khách quen nào.');
+    }},
+    {ico:'🪪', txt:'Hồ sơ & STK', fn:function(){
+      if(typeof openDriverProfileModal==='function') openDriverProfileModal();
+      else if(typeof appAlert==='function') appAlert('🪪 Hồ sơ & STK','Mở mục Cài đặt trên Trang chủ.');
+    }}
+  ];
+
+  items.forEach(function(it, idx){
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.style.cssText = 'flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;border:none;background:transparent;font-size:12px;font-weight:'+(idx===0?'700':'600')+';color:'+(idx===0?'#00b14f':'#475569')+';cursor:pointer;padding:2px 0';
+    b.innerHTML = '<span style="font-size:24px;line-height:1.1">'+it.ico+'</span><span>'+it.txt+'</span>';
+    b.onclick = function(){
+      Array.from(nav.children).forEach(function(c){ c.style.color='#475569'; c.style.fontWeight='600'; });
+      if(it.tab){
+        b.style.color='#00b14f'; b.style.fontWeight='700';
+        if(typeof switchTab==='function') switchTab(it.tab);
+      }else if(it.fn){
+        it.fn();
+      }
+    };
+    nav.appendChild(b);
+  });
+})();
+</script>
+
 </body>
 </html>
