@@ -1,0 +1,17 @@
+{
+  "name": "Taxi Pro VN",
+  "short_name": "Taxi Pro",
+  "start_url": "/Taxi/",
+  "scope": "/Taxi/",
+  "display": "standalone",
+  "background_color": "#00b14f",
+  "theme_color": "#00b14f",
+  "icons": [
+    {
+      "src": "icon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
