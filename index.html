@@ -1682,6 +1682,301 @@ setInterval(() => {
     }
   });
 }, 30000);
+// === 1. TỰ ĐỘNG DỌN KHÁCH ĐÃ HOÀN THÀNH KHỎI ĐÓN/TRẢ & 2. TÁCH RIÊNG KHÁCH BAO XE / XE GHÉP ===
+
+// Gắn nhãn Bao xe hoặc Xe ghép ngay lúc thêm khách mới
+document.addEventListener('click', (e) => {
+  const btn = e.target.closest('button');
+  if(btn && btn.textContent.includes('LƯU VÀO LỘ TRÌNH')){
+    setTimeout(() => {
+      if(pax.length > 0){
+        const newest = pax.reduce((a,b) => a.id > b.id ? a : b);
+        if(!newest.mode){
+          newest.mode = tripMode; // Gắn cố định chế độ đang chọn lúc nhập ('bao' hoặc 'ghep')
+          localStorage.setItem('tx_pax', JSON.stringify(pax));
+          renderPax();
+        }
+      }
+    }, 350);
+  }
+});
+
+// Tự động dọn sạch các khách đã trả xong (allDone) khỏi danh sách Đón/Trả (vì đã lưu vào Doanh thu)
+function cleanCompletedPax(){
+  const before = pax.length;
+  pax = pax.filter(p => !p.drops.every(d => d.done));
+  if(pax.length !== before){
+    localStorage.setItem('tx_pax', JSON.stringify(pax));
+  }
+}
+
+// Ghi đè renderPax để: (1) Xóa khách đã xong + (2) Lọc tách riêng khách Bao xe và khách Xe ghép
+renderPax = function(){
+  cleanCompletedPax(); // Tự động dọn thẻ khách đã hoàn thành khỏi màn hình Đón/Trả
+  const box = document.getElementById('plist');
+  if(!box) return;
+
+  // Lọc riêng danh sách khách thuộc chế độ đang chọn (Bao xe hoặc Xe ghép)
+  const filteredPax = pax.filter(p => (p.mode || 'ghep') === tripMode);
+  const baoCnt = pax.filter(p => (p.mode || 'ghep') === 'bao').length;
+  const ghepCnt = pax.filter(p => (p.mode || 'ghep') === 'ghep').length;
+
+  let modeHtml = `<div style="display:flex;background:#e2e8f0;padding:4px;border-radius:12px;margin-bottom:10px;gap:4px">
+    <button onclick="setTripMode('bao')" style="flex:1;padding:9px;border:none;border-radius:9px;font-weight:700;font-size:12px;cursor:pointer;background:${tripMode==='bao'?'#00b14f':'transparent'};color:${tripMode==='bao'?'#fff':'#475569'}">🚖 Bao xe (${baoCnt})</button>
+    <button onclick="setTripMode('ghep')" style="flex:1;padding:9px;border:none;border-radius:9px;font-weight:700;font-size:12px;cursor:pointer;background:${tripMode==='ghep'?'#0284c7':'transparent'};color:${tripMode==='ghep'?'#fff':'#475569'}">👥 Xe ghép (${ghepCnt}/4)</button>
+  </div>`;
+
+  if(!filteredPax.length){
+    box.innerHTML = modeHtml + `<p style="text-align:center;color:var(--m);padding:16px">Chưa có khách ${tripMode==='bao'?'Bao xe':'Xe ghép'} nào đang chạy</p>`;
+    initSmartBookingUI();
+    updateFloatingCallBtn();
+    return;
+  }
+
+  let totalGhep = 0, maxBot = 0, maxKm = 0, activeSeats = 0;
+
+  box.innerHTML = modeHtml + filteredPax.map((p,i)=>{
+    const rem=p.drops.map((d,oi)=>({...d,oi})).filter(d=>!d.done),cur=rem[0];
+    let gNav='https://www.'+'google.'+'com/maps/';
+    let navUrl='';
+    if(!p.picked) navUrl=p.pickC?`${gNav}dir/?api=1&destination=${p.pickC[0]},${p.pickC[1]}`:`${gNav}search/?api=1&query=${encodeURIComponent(p.pickTxt)}`;
+    else if(cur) navUrl=cur.c?`${gNav}dir/?api=1&destination=${cur.c[0]},${cur.c[1]}`:`${gNav}search/?api=1&query=${encodeURIComponent(cur.txt)}`;
+
+    let bdg = !p.picked ? '<span class="bdg b-wait">⏳ Chờ đón</span>' : '<span class="bdg b-run">🚕 Đang chở</span>';
+
+    let dropsHtml=p.drops.map((d,di)=>{
+      const km=d.km??0,botFee=(d.bots||[]).reduce((s,b)=>s+(Number(b.f)||0),0);
+      const rawFare = d.km!=null ? (tripMode==='ghep' ? calcShareFare(km) : calcFare(km)) : 0;
+      const tot = d.customFare != null ? d.customFare : (tripMode==='ghep' ? rawFare : rawFare + botFee);
+
+      if(!d.done){
+        activeSeats++;
+        totalGhep += tot;
+        if(botFee > maxBot) maxBot = botFee;
+        if(km > maxKm) maxKm = km;
+      }
+
+      const botNames=(d.bots||[]).map(b=>`${b.n} (${(b.f/1000)}k)`).join(', ');
+      const priceHtml = d.km==null ? 'Đang đo...' : `<span style="color:var(--p);cursor:pointer;text-decoration:underline" onclick="editSeatFare(${p.id},${di},${tot})">${tot.toLocaleString('vi-VN')}đ ✏️</span>`;
+      const editDropBtn = `<button onclick="openEditLoc(${p.id},'drop',${di})" style="border:none;background:#e2e8f0;color:#334155;font-size:10px;padding:2px 6px;border-radius:6px;margin-left:4px;cursor:pointer">🗺️ Đổi điểm trả</button>`;
+
+      return `<div class="d-item" style="background:#f8fafc;padding:8px;border-radius:10px;margin-top:6px;border:1px solid #e2e8f0">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:6px">
+          <span style="font-size:12px;font-weight:700;color:var(--t);flex:1">🏁 Trả: ${d.txt} ${editDropBtn}</span>
+          <span style="font-size:14px;font-weight:800;white-space:nowrap">${priceHtml}</span>
+        </div>
+        ${d.km!=null?`<div style="font-size:11px;color:var(--m);margin-top:4px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:4px">
+          <span>📏 ${km.toFixed(1)} km ${tripMode==='ghep'?'(Ghế ghép)':'('+rawFare.toLocaleString('vi-VN')+'đ)'}</span>
+          ${tripMode==='bao'?`<span style="color:#d97706;font-weight:600;cursor:pointer" onclick="openTollModal(${p.id},${di})">🛣️ BOT: ${botFee.toLocaleString('vi-VN')}đ ✏️</span>`:`<span style="color:#0284c7;font-weight:600">💺 1 ghế (Bao BOT)</span>`}
+        </div>`:''}
+        ${(tripMode==='bao' && botNames)?`<div style="font-size:10px;color:#b45309;margin-top:2px">↳ ${botNames}</div>`:''}
+      </div>`;
+    }).join('');
+
+    let btns='';
+    if(!p.picked) btns=`<a href="${navUrl}" target="_blank" style="flex:1;display:flex;align-items:center;justify-content:center;gap:4px;background:#0284c7;color:#fff;padding:10px;border-radius:10px;font-weight:700;font-size:13px;text-decoration:none">🗺️ Chỉ đường đón</a><button onclick="markPick(${p.id})" style="flex:1;display:flex;align-items:center;justify-content:center;gap:4px;background:#00b14f;color:#fff;border:none;padding:10px;border-radius:10px;font-weight:700;font-size:13px;cursor:pointer">✅ Đã đón khách</button>`;
+    else if(cur) btns=`<a href="${navUrl}" target="_blank" style="flex:1;display:flex;align-items:center;justify-content:center;gap:4px;background:#0284c7;color:#fff;padding:10px;border-radius:10px;font-weight:700;font-size:13px;text-decoration:none">🗺️ Chỉ đường trả</a><button onclick="openDropModal(${p.id},${cur.oi})" style="flex:1;display:flex;align-items:center;justify-content:center;gap:4px;background:#f59e0b;color:#fff;border:none;padding:10px;border-radius:10px;font-weight:700;font-size:13px;cursor:pointer">🏁 Đã trả khách</button>`;
+
+    const editPickBtn = `<button onclick="openEditLoc(${p.id},'pick',0)" style="border:none;background:#e2e8f0;color:#334155;font-size:10px;padding:2px 6px;border-radius:6px;margin-left:4px;cursor:pointer">🗺️ Đổi điểm đón</button>`;
+    const tmBadge = `<button onclick="setPaxTime(${p.id})" style="border:none;padding:3px 7px;border-radius:6px;font-size:11px;font-weight:700;cursor:pointer;background:${p.pickTime?'#fef3c7':'#f1f5f9'};color:${p.pickTime?'#b45309':'#475569'}">${p.pickTime?'⏰ '+p.pickTime:'⏰ Đặt giờ'}</button>`;
+
+    return `<div class="pcard ${!p.picked?'wait':''}" style="padding:12px">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;flex-wrap:wrap;gap:4px">
+        <div style="display:flex;align-items:center;gap:6px"><span style="background:var(--t);color:#fff;width:20px;height:20px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:700">${i+1}</span><b style="font-size:14px">${p.name}</b>${p.phone?`<a href="tel:${p.phone}" style="font-size:11px;background:#e0f2fe;color:#0284c7;padding:3px 7px;border-radius:6px;text-decoration:none;font-weight:600">📞 ${p.phone}</a>`:''}${tmBadge}</div>
+        <div style="display:flex;align-items:center;gap:6px">${bdg}<button onclick="delP(${p.id})" style="border:none;background:none;color:var(--d);font-weight:700;font-size:14px">✕</button></div>
+      </div>
+      <div style="font-size:12px;color:var(--m);margin-bottom:4px">🟢 <b>Đón:</b> ${p.pickTxt} ${editPickBtn}</div>
+      ${dropsHtml}
+      ${btns?`<div style="display:flex;gap:8px;margin-top:10px">${btns}</div>`:''}
+    </div>`;
+  }).join('');
+
+  if(tripMode === 'ghep' && activeSeats > 0){
+    const estFuel = Math.round((maxKm / 100) * 7.5 * 20500);
+    const netProfit = totalGhep - estFuel - maxBot;
+    const summary = `<div style="background:#f0f9ff;border:1.5px solid #bae6fd;border-radius:14px;padding:12px;margin-bottom:10px">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+        <b style="font-size:13px;color:#0369a1">📊 CHUYẾN XE GHÉP (${activeSeats}/4 ghế)</b>
+        <span style="font-size:15px;font-weight:800;color:#0284c7">${totalGhep.toLocaleString('vi-VN')}đ</span>
+      </div>
+      <div style="font-size:11px;color:#475569;display:flex;justify-content:space-between">
+        <span>⛽ Xăng (~${maxKm.toFixed(0)}km): ~${estFuel.toLocaleString('vi-VN')}đ</span>
+        <span>🛣️ BOT tuyến: ~${maxBot.toLocaleString('vi-VN')}đ</span>
+      </div>
+      <div style="margin-top:6px;padding-top:6px;border-top:1px dashed #7dd3fc;display:flex;justify-content:space-between;align-items:center">
+        <span style="font-size:12px;font-weight:700;color:#0f172a">💰 Lãi ròng thực tế:</span>
+        <b style="font-size:15px;color:${netProfit>=300000?'#00b14f':'#dc2626'}">${netProfit.toLocaleString('vi-VN')}đ</b>
+      </div>
+    </div>`;
+    box.innerHTML = box.innerHTML.replace(modeHtml, modeHtml + summary);
+  }
+  initSmartBookingUI();
+  updateFloatingCallBtn();
+};
+
+// Đồng bộ nút Gọi nhanh chỉ gọi khách ĐANG CHỜ ĐÓN thuộc chế độ đang mở
+updateFloatingCallBtn = function(){
+  let fab = document.getElementById('fabCallBtn');
+  if(!fab){
+    fab = document.createElement('a');
+    fab.id = 'fabCallBtn';
+    fab.style.cssText = 'position:fixed;right:14px;bottom:78px;background:#00b14f;color:#fff;padding:10px 14px;border-radius:24px;font-size:12px;font-weight:700;text-decoration:none;box-shadow:0 4px 14px rgba(0,177,79,.4);z-index:900;display:none;align-items:center;gap:6px';
+    document.body.appendChild(fab);
+  }
+  const nextToPick = pax.find(p => (p.mode || 'ghep') === tripMode && !p.picked && p.phone);
+  if(nextToPick){
+    fab.href = `tel:${nextToPick.phone}`;
+    fab.innerHTML = `📞 Gọi đón ${nextToPick.name}`;
+    fab.style.display = 'flex';
+  } else {
+    fab.style.display = 'none';
+  }
+};
+renderPax();
+
+// === PHÂN LOẠI 3 DỊCH VỤ TRONG DOANH THU: [BAO XE] • [XE GHÉP] • [ĐỒNG HỒ GPS] ===
+let histFilter = 'all';
+
+function setHistFilter(f){
+  histFilter = f;
+  renderHist();
+}
+
+endT = function(){
+  const f = calcFare(tKm, Math.floor(wSec/60));
+  appPrompt('⏱️ Chốt Cuốc Đồng Hồ GPS', `Tổng tiền: <b>${f.toLocaleString('vi-VN')}đ</b> (${tKm.toFixed(1)} km).<br>Nhập tên khách (để trống nếu khách vẫy):`, '', (cname) => {
+    clearInterval(wTmr);
+    const label = (cname && cname.trim()) ? `Khách ${cname.trim()}` : 'Khách lẻ';
+    hist.unshift({
+      id: Date.now(),
+      t: 'in',
+      svc: 'meter',
+      time: new Date().toLocaleTimeString('vi-VN',{hour:'2-digit',minute:'2-digit'})+' '+new Date().toLocaleDateString('vi-VN'),
+      desc: `${label} (${tKm.toFixed(1)} km) • [Đồng hồ GPS]`,
+      amt: f,
+      _tagged: true
+    });
+    localStorage.setItem('tx_hist', JSON.stringify(hist));
+    st = 'IDLE';
+    document.getElementById('stxt').textContent = `✅ Đã chốt: ${f.toLocaleString('vi-VN')}đ`;
+    renCtrl();
+    renderHist();
+  });
+  const inp = document.getElementById('uiPromptInp');
+  if(inp){ inp.type = 'text'; inp.placeholder = 'VD: Khách Đăng (hoặc bỏ trống)'; }
+};
+
+const _svcOrigRenderHist = renderHist;
+renderHist = function(){
+  if(hist.length > 0 && !hist[0]._tagged && hist[0].t === 'in' && hist[0].desc.startsWith('Khách ')){
+    const svcTag = (typeof tripMode !== 'undefined' && tripMode === 'bao') ? ' • [Bao xe]' : ' • [Xe ghép]';
+    const payTag = (typeof payMethod !== 'undefined' && payMethod === 'qr') ? ' • [Chuyển khoản]' : ((typeof payMethod !== 'undefined' && payMethod === 'debt') ? ' • [⚠️ Khách nợ]' : ' • [Tiền mặt]');
+    hist[0].svc = (typeof tripMode !== 'undefined' && tripMode === 'bao') ? 'bao' : 'ghep';
+    hist[0].desc += svcTag + payTag;
+    hist[0]._tagged = true;
+    localStorage.setItem('tx_hist', JSON.stringify(hist));
+  }
+
+  _svcOrigRenderHist();
+
+  const hlist = document.getElementById('hlist');
+  if(!hlist) return;
+
+  const filterBar = `<div style="display:flex;gap:5px;margin-bottom:10px;overflow-x:auto;padding-bottom:2px">
+    <button onclick="setHistFilter('all')" style="flex:1;padding:7px 6px;border-radius:9px;border:none;font-size:11px;font-weight:700;cursor:pointer;white-space:nowrap;background:${histFilter==='all'?'#0f172a':'#e2e8f0'};color:${histFilter==='all'?'#fff':'#475569'}">Tất cả</button>
+    <button onclick="setHistFilter('bao')" style="flex:1;padding:7px 6px;border-radius:9px;border:none;font-size:11px;font-weight:700;cursor:pointer;white-space:nowrap;background:${histFilter==='bao'?'#00b14f':'#e2e8f0'};color:${histFilter==='bao'?'#fff':'#475569'}">🚖 Bao xe</button>
+    <button onclick="setHistFilter('ghep')" style="flex:1;padding:7px 6px;border-radius:9px;border:none;font-size:11px;font-weight:700;cursor:pointer;white-space:nowrap;background:${histFilter==='ghep'?'#0284c7':'#e2e8f0'};color:${histFilter==='ghep'?'#fff':'#475569'}">👥 Xe ghép</button>
+    <button onclick="setHistFilter('meter')" style="flex:1;padding:7px 6px;border-radius:9px;border:none;font-size:11px;font-weight:700;cursor:pointer;white-space:nowrap;background:${histFilter==='meter'?'#d97706':'#e2e8f0'};color:${histFilter==='meter'?'#fff':'#475569'}">⏱️ Đồng hồ</button>
+  </div>`;
+
+  if(histFilter !== 'all'){
+    const filtered = hist.filter(h => {
+      if(h.t !== 'in') return false;
+      if(histFilter === 'bao') return h.svc === 'bao' || h.desc.includes('[Bao xe]');
+      if(histFilter === 'ghep') return h.svc === 'ghep' || h.desc.includes('[Xe ghép]');
+      if(histFilter === 'meter') return h.svc === 'meter' || h.desc.includes('[Đồng hồ');
+      return true;
+    });
+    const subTot = filtered.reduce((s,x)=>s+x.amt, 0);
+    hlist.innerHTML = filterBar + `<div style="background:#f0fdf4;border:1px solid #bbf7d0;border-radius:10px;padding:8px 12px;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center"><span style="font-size:12px;font-weight:700;color:#166534">Tổng thu nhóm này (${filtered.length} chuyến):</span><b style="font-size:14px;color:#00b14f">+${subTot.toLocaleString('vi-VN')}đ</b></div>` + (filtered.length ? filtered.map(h=>`<div class="hitem in"><div><small style="color:var(--m)">${h.time}</small><div style="font-weight:700;font-size:13px">${h.desc}</div></div><b style="color:var(--p)">+${h.amt.toLocaleString('vi-VN')}đ</b></div>`).join('') : '<p style="text-align:center;color:var(--m);padding:16px">Chưa có chuyến nào thuộc dịch vụ này</p>');
+  } else {
+    hlist.innerHTML = filterBar + hlist.innerHTML;
+  }
+};
+renderHist();
+// === PHÂN LOẠI 3 DỊCH VỤ TRONG DOANH THU: [BAO XE] • [XE GHÉP] • [ĐỒNG HỒ GPS] ===
+let histFilter = 'all';
+
+function setHistFilter(f){
+  histFilter = f;
+  renderHist();
+}
+
+// 1. Nâng cấp nút Kết thúc cuốc ở tab Đồng hồ GPS: cho nhập tên khách (tùy chọn) & gắn nhãn [Đồng hồ GPS]
+endT = function(){
+  const f = calcFare(tKm, Math.floor(wSec/60));
+  appPrompt('⏱️ Chốt Cuốc Đồng Hồ GPS', `Tổng tiền: <b>${f.toLocaleString('vi-VN')}đ</b> (${tKm.toFixed(1)} km).<br>Nhập tên khách (để trống nếu khách vẫy):`, '', (cname) => {
+    clearInterval(wTmr);
+    const label = (cname && cname.trim()) ? `Khách ${cname.trim()}` : 'Khách lẻ';
+    hist.unshift({
+      id: Date.now(),
+      t: 'in',
+      svc: 'meter',
+      time: new Date().toLocaleTimeString('vi-VN',{hour:'2-digit',minute:'2-digit'})+' '+new Date().toLocaleDateString('vi-VN'),
+      desc: `${label} (${tKm.toFixed(1)} km) • [Đồng hồ GPS]`,
+      amt: f,
+      _tagged: true
+    });
+    localStorage.setItem('tx_hist', JSON.stringify(hist));
+    st = 'IDLE';
+    document.getElementById('stxt').textContent = `✅ Đã chốt: ${f.toLocaleString('vi-VN')}đ`;
+    renCtrl();
+    renderHist();
+  });
+  const inp = document.getElementById('uiPromptInp');
+  if(inp){ inp.type = 'text'; inp.placeholder = 'VD: Khách Đăng (hoặc bỏ trống)'; }
+};
+
+// 2. Tự động gắn nhãn [Bao xe] hoặc [Xe ghép] + thanh lọc 4 nhóm dịch vụ trong Sổ Doanh Thu
+const _svcOrigRenderHist = renderHist;
+renderHist = function(){
+  if(hist.length > 0 && !hist[0]._tagged && hist[0].t === 'in' && hist[0].desc.startsWith('Khách ')){
+    const svcTag = (typeof tripMode !== 'undefined' && tripMode === 'bao') ? ' • [Bao xe]' : ' • [Xe ghép]';
+    const payTag = (typeof payMethod !== 'undefined' && payMethod === 'qr') ? ' • [Chuyển khoản]' : ((typeof payMethod !== 'undefined' && payMethod === 'debt') ? ' • [⚠️ Khách nợ]' : ' • [Tiền mặt]');
+    hist[0].svc = (typeof tripMode !== 'undefined' && tripMode === 'bao') ? 'bao' : 'ghep';
+    hist[0].desc += svcTag + payTag;
+    hist[0]._tagged = true;
+    localStorage.setItem('tx_hist', JSON.stringify(hist));
+  }
+
+  _svcOrigRenderHist();
+
+  const hlist = document.getElementById('hlist');
+  if(!hlist) return;
+
+  // Chèn thanh lọc dịch vụ ngay trên danh sách thu chi
+  const filterBar = `<div style="display:flex;gap:5px;margin-bottom:10px;overflow-x:auto;padding-bottom:2px">
+    <button onclick="setHistFilter('all')" style="flex:1;padding:7px 6px;border-radius:9px;border:none;font-size:11px;font-weight:700;cursor:pointer;white-space:nowrap;background:${histFilter==='all'?'#0f172a':'#e2e8f0'};color:${histFilter==='all'?'#fff':'#475569'}">Tất cả</button>
+    <button onclick="setHistFilter('bao')" style="flex:1;padding:7px 6px;border-radius:9px;border:none;font-size:11px;font-weight:700;cursor:pointer;white-space:nowrap;background:${histFilter==='bao'?'#00b14f':'#e2e8f0'};color:${histFilter==='bao'?'#fff':'#475569'}">🚖 Bao xe</button>
+    <button onclick="setHistFilter('ghep')" style="flex:1;padding:7px 6px;border-radius:9px;border:none;font-size:11px;font-weight:700;cursor:pointer;white-space:nowrap;background:${histFilter==='ghep'?'#0284c7':'#e2e8f0'};color:${histFilter==='ghep'?'#fff':'#475569'}">👥 Xe ghép</button>
+    <button onclick="setHistFilter('meter')" style="flex:1;padding:7px 6px;border-radius:9px;border:none;font-size:11px;font-weight:700;cursor:pointer;white-space:nowrap;background:${histFilter==='meter'?'#d97706':'#e2e8f0'};color:${histFilter==='meter'?'#fff':'#475569'}">⏱️ Đồng hồ</button>
+  </div>`;
+
+  if(histFilter !== 'all'){
+    const filtered = hist.filter(h => {
+      if(h.t !== 'in') return false;
+      if(histFilter === 'bao') return h.svc === 'bao' || h.desc.includes('[Bao xe]');
+      if(histFilter === 'ghep') return h.svc === 'ghep' || h.desc.includes('[Xe ghép]');
+      if(histFilter === 'meter') return h.svc === 'meter' || h.desc.includes('[Đồng hồ');
+      return true;
+    });
+    const subTot = filtered.reduce((s,x)=>s+x.amt, 0);
+    hlist.innerHTML = filterBar + `<div style="background:#f0fdf4;border:1px solid #bbf7d0;border-radius:10px;padding:8px 12px;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center"><span style="font-size:12px;font-weight:700;color:#166534">Tổng thu nhóm này (${filtered.length} chuyến):</span><b style="font-size:14px;color:#00b14f">+${subTot.toLocaleString('vi-VN')}đ</b></div>` + (filtered.length ? filtered.map(h=>`<div class="hitem in"><div><small style="color:var(--m)">${h.time}</small><div style="font-weight:700;font-size:13px">${h.desc}</div></div><b style="color:var(--p)">+${h.amt.toLocaleString('vi-VN')}đ</b></div>`).join('') : '<p style="text-align:center;color:var(--m);padding:16px">Chưa có chuyến nào thuộc dịch vụ này</p>');
+  } else {
+    hlist.innerHTML = filterBar + hlist.innerHTML;
+  }
+};
+renderHist();
 </script>
 <div id="dropModal" class="modal" style="justify-content:flex-end;background:rgba(0,0,0,.6)">
   <div style="background:#fff;border-top-left-radius:24px;border-top-right-radius:24px;padding:18px 16px 24px">
