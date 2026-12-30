@@ -2358,6 +2358,42 @@ openTourQuoteModal = function(){
     body.insertBefore(bEdit, body.firstChild);
   }
 };
+var _origAppAlert = appAlert;
+appAlert = function(t, m){
+  var quickKeys = ['Đã Copy', 'Đã Lưu', 'Đã Sao Chép', 'Lộ trình', 'Bảng giá', 'Hồ Sơ', 'Chốt Đồng Hồ'];
+  var isQuick = quickKeys.some(function(k){ return (t || '').indexOf(k) !== -1; });
+  if(!isQuick) return _origAppAlert(t, m);
+
+  var toast = document.getElementById('txToast');
+  if(!toast){
+    toast = htm('div',{id:'txToast',css:'position:fixed;top:14px;left:50%;transform:translateX(-50%);background:#0f172a;color:#fff;padding:10px 16px;border-radius:14px;font-size:12px;font-weight:700;z-index:3000;box-shadow:0 4px 14px rgba(0,0,0,.25);max-width:90%;text-align:center;transition:opacity .3s'});
+    document.body.appendChild(toast);
+  }
+  toast.innerHTML = t + ': <span style="font-weight:500">' + m.replace(/<[^>]+>/g,' ') + '</span>';
+  toast.style.opacity = '1';
+  toast.style.display = 'block';
+  clearTimeout(toast._tm);
+  toast._tm = setTimeout(function(){ toast.style.opacity = '0'; setTimeout(function(){ toast.style.display = 'none'; }, 300); }, 2200);
+};
+appAlert = function(t, m){
+  var title = t || 'Thông báo';
+  var isErr = title.indexOf('Thiếu') !== -1 || title.indexOf('Hết Hạn') !== -1 || title.indexOf('Không') !== -1;
+  var isWarn = title.indexOf('Điều Kiện') !== -1 || title.indexOf('Ưu Đãi') !== -1 || title.indexOf('Quy Tắc') !== -1;
+  var bg = isErr ? '#dc2626' : (isWarn ? '#d97706' : '#059669');
+
+  var toast = document.getElementById('txToast');
+  if(!toast){
+    toast = htm('div',{id:'txToast',css:'position:fixed;top:12px;left:12px;right:12px;max-width:460px;margin:0 auto;color:#fff;padding:11px 14px;border-radius:14px;font-size:12.5px;line-height:1.45;z-index:3500;box-shadow:0 6px 18px rgba(15,23,42,.25);display:none;cursor:pointer;transition:all .25s ease'});
+    toast.onclick = function(){ toast.style.display = 'none'; };
+    document.body.appendChild(toast);
+  }
+  toast.style.background = bg;
+  toast.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:2px"><b style="font-size:13px">' + title + '</b><span style="font-size:11px;opacity:.85">✕</span></div>'
+    + '<div style="font-weight:500;opacity:.96">' + (m || '') + '</div>';
+  toast.style.display = 'block';
+  clearTimeout(toast._tm);
+  toast._tm = setTimeout(function(){ toast.style.display = 'none'; }, isErr ? 3200 : 2200);
+};
 
 </script>
 </body>
