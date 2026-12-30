@@ -603,7 +603,7 @@ const navUrl = cur.c ? `${gNav2}dir/?api=1&destination=${cur.c[0]},${cur.c[1]}` 
         <div class="acts">
           ${p.phone?`<a class="abtn btn-b" href="tel:${p.phone}">📞 Gọi</a>`:`<span class="abtn btn-o">No SĐT</span>`}
           <a class="abtn btn-o" href="${navUrl}" target="_blank">🗺️ Đường</a>
-          <button class="abtn btn-w" onclick="markDrop(${p.id},${cur.oi})">🏁 Đã trả</button>
+          <button class="abtn btn-w" onclick="openDropModal(${p.id},${cur.oi})">🏁 Đã trả</button>
           <button class="abtn btn-o" onclick="editP(${p.id})">✏️</button>
           <button class="abtn btn-d" onclick="delP(${p.id})">✕</button>
         </div>`;
@@ -758,7 +758,7 @@ function fmtDmAmt(inp){
   const raw=inp.value.replace(/\D/g,'');
   inp.value=raw?Number(raw).toLocaleString('vi-VN'):'';
 }
-function markDrop(id,di){
+function openDropModal(id,di){
   const p=pax.find(x=>x.id===id);if(!p||!p.drops[di])return;
   const d=p.drops[di],km=d.km??0,fare=d.km!=null?calcFare(km):0,botFee=(d.bots||[]).reduce((s,b)=>s+(Number(b.f)||0),0);
   dropCtx={id,di,km};
