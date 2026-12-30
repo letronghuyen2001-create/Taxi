@@ -797,6 +797,55 @@ function closeDropModal(){document.getElementById('dropModal').classList.remove(
     }else kb.style.left='4px';
   });
 })();
+function appAlert(title, msg){
+  document.getElementById('uiDlgT').textContent = title;
+  document.getElementById('uiDlgM').textContent = msg;
+  document.getElementById('uiDlgB').innerHTML = `<button class="btn btn-s" style="padding:9px 22px" onclick="document.getElementById('uiDlg').classList.remove('open')">OK</button>`;
+  document.getElementById('uiDlg').classList.add('open');
+}
+function appConfirm(title, msg, onOk){
+  document.getElementById('uiDlgT').textContent = title;
+  document.getElementById('uiDlgM').textContent = msg;
+  document.getElementById('uiDlgB').innerHTML = `<button class="btn btn-o" style="padding:9px 16px" onclick="document.getElementById('uiDlg').classList.remove('open')">Huỷ</button><button id="uiOkBtn" class="btn btn-d" style="padding:9px 20px">OK</button>`;
+  document.getElementById('uiOkBtn').onclick = () => { document.getElementById('uiDlg').classList.remove('open'); onOk(); };
+  document.getElementById('uiDlg').classList.add('open');
+}
+
+// Ghi đè các nút bấm cũ sang giao diện mới
+function saveCfg(){
+  cfg={base:parseFloat(document.getElementById('cBase').value)||0,baseKm:parseFloat(document.getElementById('cBaseKm').value)||0,next:parseFloat(document.getElementById('cNext').value)||12000,long:parseFloat(document.getElementById('cLong').value)||9500,wait:parseFloat(document.getElementById('cWait').value)||1000,free:parseFloat(document.getElementById('cFree').value)||5};
+  localStorage.setItem('tx_cfg',JSON.stringify(cfg));
+  appAlert('⚙️ Cấu Hình Bảng Giá', '✅ Đã lưu bảng giá mới!');
+  recalcAll();
+}
+function clearH(){
+  appConfirm('💰 Sổ Doanh Thu & Chi Phí', 'Xóa toàn bộ lịch sử thu chi?', () => {
+    hist=[];localStorage.setItem('tx_hist',JSON.stringify(hist));renderHist();
+  });
+}
+function delP(id){
+  appConfirm('📍 Lộ Trình Đón / Trả', 'Xóa khách này khỏi danh sách?', () => {
+    pax=pax.filter(x=>x.id!==id);localStorage.setItem('tx_pax',JSON.stringify(pax));renderPax();
+  });
+}
+function clearP(){
+  appConfirm('📍 Lộ Trình Đón / Trả', 'Xóa toàn bộ danh sách khách?', () => {
+    pax=[];localStorage.setItem('tx_pax',JSON.stringify(pax));renderPax();
+  });
+}
+function endT(){
+  appConfirm('🚖 Đồng Hồ GPS', 'Kết thúc cuốc và lưu vào Doanh thu?', () => {
+    clearInterval(wTmr);const f=calcFare(tKm,Math.floor(wSec/60));
+    hist.unshift({id:Date.now(),t:'in',time:new Date().toLocaleTimeString('vi-VN',{hour:'2-digit',minute:'2-digit'})+' '+new Date().toLocaleDateString('vi-VN'),desc:`Đồng hồ (${tKm.toFixed(1)} km)`,amt:f});
+    localStorage.setItem('tx_hist',JSON.stringify(hist));st='IDLE';document.getElementById('stxt').textContent=`✅ Đã chốt: ${f.toLocaleString('vi-VN')}đ`;renCtrl();renderHist();
+  });
+}
+function addExp(){
+  const type=document.getElementById('etype').value,amt=parseFloat(document.getElementById('eamt').value);
+  if(!amt||amt<=0){appAlert('💰 Sổ Doanh Thu & Chi Phí', 'Vui lòng nhập số tiền chi!');return;}
+  hist.unshift({id:Date.now(),t:'exp',time:new Date().toLocaleTimeString('vi-VN',{hour:'2-digit',minute:'2-digit'})+' '+new Date().toLocaleDateString('vi-VN'),desc:type,amt});
+  localStorage.setItem('tx_hist',JSON.stringify(hist));document.getElementById('eamt').value='';renderHist();
+}
 </script>
 <div id="dropModal" class="modal" style="justify-content:flex-end;background:rgba(0,0,0,.6)">
   <div style="background:#fff;border-top-left-radius:24px;border-top-right-radius:24px;padding:18px 16px 24px">
@@ -815,6 +864,13 @@ function closeDropModal(){document.getElementById('dropModal').classList.remove(
       <span style="font-size:13px;font-weight:700;color:#475569;pointer-events:none">Gạt sang phải để hoàn thành →</span>
       <div id="slKnob" style="position:absolute;left:4px;top:4px;width:46px;height:46px;border-radius:50%;background:var(--p);color:#fff;display:flex;align-items:center;justify-content:center;font-size:20px;font-weight:700;box-shadow:0 2px 8px rgba(0,0,0,.2);touch-action:none;cursor:grab">➔</div>
     </div>
+  </div>
+</div>
+<div id="uiDlg" class="modal" style="align-items:center;justify-content:center;padding:20px;background:rgba(0,0,0,.55);z-index:10000">
+  <div style="background:#fff;border-radius:20px;padding:18px;width:100%;max-width:320px;box-shadow:0 10px 30px rgba(0,0,0,.2)">
+    <h3 id="uiDlgT" style="font-size:15px;font-weight:700;color:var(--p);margin-bottom:8px"></h3>
+    <p id="uiDlgM" style="font-size:14px;color:var(--t);line-height:1.45;margin-bottom:16px"></p>
+    <div id="uiDlgB" style="display:flex;gap:8px;justify-content:flex-end"></div>
   </div>
 </div>
 </body>
