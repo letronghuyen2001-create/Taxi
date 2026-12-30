@@ -1584,6 +1584,52 @@ function updateFloatingCallBtn(){
   }
 }
 updateFloatingCallBtn();
+// Đảm bảo gắn khung Tiền mặt / Mã QR / Ghi nợ ngay khi mở bảng trả khách
+const _ensurePayUI = openDropModal;
+openDropModal = function(id, di){
+  const slTrack = document.getElementById('slTrack');
+  if(slTrack && !document.getElementById('paySuiteBox')){
+    const box = document.createElement('div');
+    box.id = 'paySuiteBox';
+    box.style.cssText = 'margin-bottom:14px';
+    box.innerHTML = `
+      <div style="display:flex;gap:6px;margin-bottom:10px">
+        <button type="button" id="pmCash" onclick="setPayMethod('cash')" style="flex:1;padding:8px 4px;border-radius:10px;border:1.5px solid #00b14f;background:#00b14f;color:#fff;font-size:12px;font-weight:700;cursor:pointer">💵 Tiền mặt</button>
+        <button type="button" id="pmQr" onclick="setPayMethod('qr')" style="flex:1;padding:8px 4px;border-radius:10px;border:1.5px solid #cbd5e1;background:#fff;color:#475569;font-size:12px;font-weight:700;cursor:pointer">🏦 Mã QR</button>
+        <button type="button" id="pmDebt" onclick="setPayMethod('debt')" style="flex:1;padding:8px 4px;border-radius:10px;border:1.5px solid #cbd5e1;background:#fff;color:#475569;font-size:12px;font-weight:700;cursor:pointer">📝 Ghi nợ</button>
+      </div>
+      <div id="cashCalcBox" style="background:#f8fafc;border:1px solid #cbd5e1;border-radius:14px;padding:10px 12px">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px">
+          <span style="font-size:12px;font-weight:700;color:#334155">💵 Tiền khách đưa:</span>
+          <div style="display:flex;align-items:center;background:#fff;border:1.5px solid #94a3b8;border-radius:10px;padding:4px 8px">
+            <input id="dmGiven" type="text" inputmode="numeric" placeholder="0" oninput="calcCashChange()" style="border:none;outline:none;width:115px;text-align:right;font-size:17px;font-weight:800;color:#0f172a">
+            <span style="font-size:13px;font-weight:700;color:#64748b;margin-left:4px">đ</span>
+          </div>
+        </div>
+        <div style="display:flex;gap:6px;margin-bottom:8px">
+          <button type="button" onclick="setQuickCash(500000)" style="flex:1;padding:5px;border:1px solid #cbd5e1;background:#fff;border-radius:8px;font-size:11px;font-weight:700;color:#334155;cursor:pointer">500.000</button>
+          <button type="button" onclick="setQuickCash(1000000)" style="flex:1;padding:5px;border:1px solid #cbd5e1;background:#fff;border-radius:8px;font-size:11px;font-weight:700;color:#334155;cursor:pointer">1.000.000</button>
+          <button type="button" onclick="setQuickCash('exact')" style="flex:1;padding:5px;border:1px solid #cbd5e1;background:#e0f2fe;border-radius:8px;font-size:11px;font-weight:700;color:#0284c7;cursor:pointer">Trả đủ</button>
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;padding-top:6px;border-top:1px dashed #cbd5e1">
+          <span id="dmChangeLbl" style="font-size:12px;font-weight:700;color:#475569">🔄 Tiền thối lại:</span>
+          <b id="dmChangeVal" style="font-size:20px;font-weight:800;color:#64748b">0 đ</b>
+        </div>
+      </div>
+      <div id="qrPayBox" style="display:none;background:#f0f9ff;border:1px solid #bae6fd;border-radius:14px;padding:10px;text-align:center">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+          <span id="qrBankInfo" style="font-size:11px;font-weight:700;color:#0369a1"></span>
+          <button type="button" onclick="openBankSetup()" style="border:none;background:#0284c7;color:#fff;padding:4px 8px;border-radius:6px;font-size:11px;font-weight:700;cursor:pointer">⚙️ Cài STK</button>
+        </div>
+        <div id="qrImgWrap"></div>
+      </div>
+      <div id="debtPayBox" style="display:none;background:#fef2f2;border:1px solid #fecaca;border-radius:14px;padding:10px;text-align:center">
+        <p style="font-size:12px;font-weight:700;color:#dc2626">⚠️ Chuyến này sẽ lưu vào sổ với trạng thái KHÁCH NỢ</p>
+      </div>`;
+    slTrack.parentNode.insertBefore(box, slTrack);
+  }
+  _ensurePayUI(id, di);
+};
 </script>
 <div id="dropModal" class="modal" style="justify-content:flex-end;background:rgba(0,0,0,.6)">
   <div style="background:#fff;border-top-left-radius:24px;border-top-right-radius:24px;padding:18px 16px 24px">
