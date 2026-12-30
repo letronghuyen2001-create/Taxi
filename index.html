@@ -877,7 +877,7 @@ function copyQuoteZalo(){
   msg+=`\n👉 TỔNG CƯỚC TRỌN GÓI: ${price}\nXe đời mới, sạch sẽ, đón trả tận nơi đúng giờ. Anh/chị chốt chuyến nhắn em giữ lịch nhé ạ!`;
   navigator.clipboard.writeText(msg).then(()=>appAlert('🧮 Báo giá nhanh trọn gói','✅ Đã sao chép nội dung báo giá! Bạn chỉ cần mở Zalo và bấm Dán để gửi khách.'));
 }
-let tripMode = localStorage.getItem('tx_mode') || 'bao'; // 'bao' hoặc 'ghep'
+let tripMode = localStorage.getItem('tx_mode') || 'bao';
 
 function setTripMode(m){
   tripMode = m;
@@ -885,28 +885,102 @@ function setTripMode(m){
   renderPax();
 }
 
-// Công thức tính giá ghép theo đầu người chuẩn tuyến Bắc Ninh / Hà Nội - Thạch Thành
-function calcShareFare(km, botFee){
-  if(km <= 0) return 0;
-  let seatPrice = 350000;
-  if(km <= 80) seatPrice = Math.max(150000, Math.round((km * 3500)/10000)*10000);
-  else if(km <= 145) seatPrice = 400000; // Tuyến Hà Nội - Thạch Thành (~125-145km)
-  else if(km <= 175) seatPrice = 500000; // Tuyến Từ Sơn / TP Bắc Ninh - Thạch Thành (~155-175km)
-  else if(km <= 195) seatPrice = 550000; // Huyện xa (Yên Phong, Thuận Thành, Quế Võ gần, xã lân cận Kim Tân)
-  else seatPrice = 600000;               // Huyện xa hẳn (Lương Tài, Gia Bình, Thạch Lâm, Thạch Quảng...)
-  return seatPrice;
+// 1. Hộp thoại nhập liệu đẹp (thay thế hoàn toàn prompt mặc định)
+function appPrompt(title, msg, defVal, onOk){
+  document.getElementById('uiDlgT').textContent = title;
+  document.getElementById('uiDlgM').innerHTML = `${msg}<input id="uiPromptInp" type="number" value="${defVal}" style="width:100%;margin-top:10px;padding:10px;border:1.5px solid var(--p);border-radius:10px;font-size:18px;font-weight:700;text-align:center;outline:none">`;
+  document.getElementById('uiDlgB').innerHTML = `<button class="btn btn-o" style="padding:9px 16px" onclick="document.getElementById('uiDlg').classList.remove('open')">Huỷ</button><button id="uiPrOk" class="btn btn-s" style="padding:9px 22px">OK</button>`;
+  document.getElementById('uiPrOk').onclick = () => {
+    const v = document.getElementById('uiPromptInp').value;
+    document.getElementById('uiDlg').classList.remove('open');
+    onOk(v);
+  };
+  document.getElementById('uiDlg').classList.add('open');
+  setTimeout(()=>document.getElementById('uiPromptInp').focus(), 100);
 }
 
-// Ghi đè hàm renderPax để tích hợp chế độ Xe Ghép & Thống kê Lãi ròng chuyến
-const _origRenderPax = renderPax;
+// Ghi đè hộp thoại sửa phí BOT sang giao diện đẹp
+function openTollModal(id, di){
+  const p = pax.find(x=>x.id===id); if(!p||!p.drops[di]||p.drops[di].done) return;
+  const curBot = (p.drops[di].bots||[]).reduce((s,b)=>s+(Number(b.f)||0),0);
+  appPrompt('🛣️ Phí Trạm Thu Phí BOT', `Nhập tổng tiền trạm BOT cho khách ${p.name} (VNĐ):`, curBot, (nv)=>{
+    if(nv !== null && !isNaN(parseFloat(nv))){
+      p.drops[di].bots = parseFloat(nv)>0 ? [{n:'Phí BOT điều chỉnh', f:parseFloat(nv)}] : [];
+      localStorage.setItem('tx_pax', JSON.stringify(pax));
+      renderPax();
+    }
+  });
+}
+
+// 2. Công thức chia giá Xe Ghép chuẩn tuyến Bắc Ninh / Hà Nội - Thạch Thành
+function calcShareFare(km){
+  if(km <= 0) return 0;
+  if(km <= 80) return Math.max(150000, Math.round((km * 3500)/10000)*10000);
+  if(km <= 145) return 400000; // Hà Nội - Thạch Thành
+  if(km <= 175) return 500000; // Từ Sơn / TP Bắc Ninh - Thạch Thành
+  if(km <= 195) return 550000; // Huyện xa vừa
+  return 600000;               // Huyện xa hẳn (Lương Tài, Gia Bình, Thạch Lâm, Thạch Quảng...)
+}
+
+// 3. Sửa điểm Đón hoặc Điểm Trả trực tiếp trên thẻ khách & tự động tính lại giá tiền
+let editLocCtx = null;
+function openEditLoc(id, type, di){
+  const p = pax.find(x=>x.id===id); if(!p) return;
+  if(type==='drop' && p.drops[di]?.done) return;
+  editLocCtx = {id, type, di};
+  const initC = type==='pick' ? (p.pickC || carC || [21.11,105.96]) : (p.drops[di]?.c || carC || [20.18,105.64]);
+  showModal(initC);
+}
+const _origConfirmPin = confirmPin;
+confirmPin = async function(){
+  if(editLocCtx){
+    const c = pMap.getCenter();
+    const coord = [Number(c.lat.toFixed(5)), Number(c.lng.toFixed(5))];
+    const p = pax.find(x=>x.id===editLocCtx.id);
+    if(p){
+      if(editLocCtx.type==='pick'){
+        p.pickC = coord;
+        p.pickTxt = `Ghim bản đồ (${coord[0]}, ${coord[1]})`;
+      } else {
+        const d = p.drops[editLocCtx.di];
+        if(d){ d.c = coord; d.txt = `Ghim bản đồ (${coord[0]}, ${coord[1]})`; d.customFare = null; }
+      }
+    }
+    editLocCtx = null;
+    closeModal();
+    await recalcAll();
+    return;
+  }
+  _origConfirmPin();
+};
+
+// 4. Sắp xếp thứ tự Gần -> Xa thông minh (tính chung cả điểm Đón của khách chờ và điểm Trả của khách trên xe)
+const _origRecalcAll = recalcAll;
+recalcAll = async function(){
+  await _origRecalcAll();
+  if(carC && pax.length > 1){
+    pax.sort((a,b)=>{
+      const aDone = a.drops.every(d=>d.done), bDone = b.drops.every(d=>d.done);
+      if(aDone !== bDone) return aDone ? 1 : -1;
+      const aTarget = !a.picked ? a.pickC : (a.drops.find(d=>!d.done)?.c);
+      const bTarget = !b.picked ? b.pickC : (b.drops.find(d=>!d.done)?.c);
+      const da = aTarget ? hav(carC[0],carC[1],aTarget[0],aTarget[1]) : 9999;
+      const db = bTarget ? hav(carC[0],carC[1],bTarget[0],bTarget[1]) : 9999;
+      return da - db;
+    });
+    localStorage.setItem('tx_pax', JSON.stringify(pax));
+    renderPax();
+  }
+};
+
+// 5. Giao diện thẻ khách rõ nét, nút Đường + Đón/Trả cân đối, khóa giá khi đã hoàn thành
 renderPax = function(){
   const box = document.getElementById('plist');
   if(!box) return;
-  
-  // Thanh chuyển đổi Bao xe / Xe ghép
+
   let modeHtml = `<div style="display:flex;background:#e2e8f0;padding:4px;border-radius:12px;margin-bottom:10px;gap:4px">
-    <button onclick="setTripMode('bao')" style="flex:1;padding:8px;border:none;border-radius:9px;font-weight:700;font-size:12px;cursor:pointer;background:${tripMode==='bao'?'#00b14f':'transparent'};color:${tripMode==='bao'?'#fff':'#475569'}">🚖 Chế độ Bao xe</button>
-    <button onclick="setTripMode('ghep')" style="flex:1;padding:8px;border:none;border-radius:9px;font-weight:700;font-size:12px;cursor:pointer;background:${tripMode==='ghep'?'#0284c7':'transparent'};color:${tripMode==='ghep'?'#fff':'#475569'}">👥 Chế độ Xe ghép (4 chỗ)</button>
+    <button onclick="setTripMode('bao')" style="flex:1;padding:9px;border:none;border-radius:9px;font-weight:700;font-size:12px;cursor:pointer;background:${tripMode==='bao'?'#00b14f':'transparent'};color:${tripMode==='bao'?'#fff':'#475569'}">🚖 Chế độ Bao xe</button>
+    <button onclick="setTripMode('ghep')" style="flex:1;padding:9px;border:none;border-radius:9px;font-weight:700;font-size:12px;cursor:pointer;background:${tripMode==='ghep'?'#0284c7':'transparent'};color:${tripMode==='ghep'?'#fff':'#475569'}">👥 Chế độ Xe ghép (4 chỗ)</button>
   </div>`;
 
   if(!pax.length){
@@ -928,9 +1002,9 @@ renderPax = function(){
 
     let dropsHtml=p.drops.map((d,di)=>{
       const km=d.km??0,botFee=(d.bots||[]).reduce((s,b)=>s+(Number(b.f)||0),0);
-      const rawFare = d.km!=null ? (tripMode==='ghep' ? calcShareFare(km, botFee) : calcFare(km)) : 0;
+      const rawFare = d.km!=null ? (tripMode==='ghep' ? calcShareFare(km) : calcFare(km)) : 0;
       const tot = d.customFare != null ? d.customFare : (tripMode==='ghep' ? rawFare : rawFare + botFee);
-      
+
       if(!d.done){
         activeSeats++;
         totalGhep += tot;
@@ -939,80 +1013,31 @@ renderPax = function(){
       }
 
       const botNames=(d.bots||[]).map(b=>`${b.n} (${(b.f/1000)}k)`).join(', ');
-      return `<div class="d-item ${d.done?'done':''}">
-        <div style="display:flex;justify-content:space-between;align-items:center">
-          <span style="font-size:12px;font-weight:700;color:${d.done?'var(--m)':'var(--t)'}">${d.done?'✅':'🏁'} Trả ${p.drops.length>1?'#'+(di+1):''}: ${d.txt}</span>
-          <span style="font-size:13px;font-weight:800;color:${d.done?'var(--m)':'var(--p)'}" onclick="editSeatFare(${p.id},${di},${tot})">${d.km!=null?tot.toLocaleString('vi-VN')+'đ ✏️':'Đang đo...'}</span>
+      // Khóa sửa giá nếu đã hoàn thành (d.done === true)
+      const priceHtml = d.km==null ? 'Đang đo...' : (d.done ? `<span style="color:#64748b">${tot.toLocaleString('vi-VN')}đ 🔒</span>` : `<span style="color:var(--p);cursor:pointer;text-decoration:underline" onclick="editSeatFare(${p.id},${di},${tot})">${tot.toLocaleString('vi-VN')}đ ✏️</span>`);
+      const editDropBtn = d.done ? '' : `<button onclick="openEditLoc(${p.id},'drop',${di})" style="border:none;background:#e2e8f0;color:#334155;font-size:10px;padding:2px 6px;border-radius:6px;margin-left:4px;cursor:pointer">🗺️ Đổi điểm trả</button>`;
+
+      return `<div class="d-item ${d.done?'done':''}" style="background:#f8fafc;padding:8px;border-radius:10px;margin-top:6px;border:1px solid #e2e8f0">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:6px">
+          <span style="font-size:12px;font-weight:700;color:${d.done?'var(--m)':'var(--t)'};flex:1">${d.done?'✅':'🏁'} Trả: ${d.txt} ${editDropBtn}</span>
+          <span style="font-size:14px;font-weight:800;white-space:nowrap">${priceHtml}</span>
         </div>
-        ${d.km!=null?`<div style="font-size:11px;color:var(--m);margin-top:3px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:4px">
-          <span>📏 ${km.toFixed(1)} km ${tripMode==='ghep'?'(Giá ghế ghép)':'('+rawFare.toLocaleString('vi-VN')+'đ)'}</span>
-          ${tripMode==='bao'?`<span style="color:#d97706;font-weight:600;cursor:pointer" onclick="openTollModal(${p.id},${di})">🛣️ BOT (${(d.bots||[]).length} trạm): ${botFee.toLocaleString('vi-VN')}đ ✏️</span>`:`<span style="color:#0284c7;font-weight:600">💺 1 ghế (Đã bao BOT)</span>`}
+        ${d.km!=null?`<div style="font-size:11px;color:var(--m);margin-top:4px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:4px">
+          <span>📏 ${km.toFixed(1)} km ${tripMode==='ghep'?'(Ghế ghép)':'('+rawFare.toLocaleString('vi-VN')+'đ)'}</span>
+          ${tripMode==='bao'?`<span style="color:#d97706;font-weight:600;cursor:pointer" onclick="openTollModal(${p.id},${di})">🛣️ BOT: ${botFee.toLocaleString('vi-VN')}đ ${d.done?'':'✏️'}</span>`:`<span style="color:#0284c7;font-weight:600">💺 1 ghế (Bao BOT)</span>`}
         </div>`:''}
         ${(tripMode==='bao' && botNames)?`<div style="font-size:10px;color:#b45309;margin-top:2px">↳ ${botNames}</div>`:''}
       </div>`;
     }).join('');
 
     let btns='';
-    if(!p.picked) btns=`<a href="${navUrl}" target="_blank" class="abtn btn-m">🗺️ Đường</a><button class="abtn btn-p" onclick="markPick(${p.id})">✅ Đã đón</button>`;
-    else if(!allDone) btns=`<a href="${navUrl}" target="_blank" class="abtn btn-m">🗺️ Đường</a><button class="abtn btn-w" onclick="openDropModal(${p.id},${cur.oi})">🏁 Đã trả</button>`;
+    if(!p.picked) btns=`<a href="${navUrl}" target="_blank" style="flex:1;display:flex;align-items:center;justify-content:center;gap:4px;background:#0284c7;color:#fff;padding:10px;border-radius:10px;font-weight:700;font-size:13px;text-decoration:none">🗺️ Chỉ đường đón</a><button onclick="markPick(${p.id})" style="flex:1;display:flex;align-items:center;justify-content:center;gap:4px;background:#00b14f;color:#fff;border:none;padding:10px;border-radius:10px;font-weight:700;font-size:13px;cursor:pointer">✅ Đã đón khách</button>`;
+    else if(!allDone) btns=`<a href="${navUrl}" target="_blank" style="flex:1;display:flex;align-items:center;justify-content:center;gap:4px;background:#0284c7;color:#fff;padding:10px;border-radius:10px;font-weight:700;font-size:13px;text-decoration:none">🗺️ Chỉ đường trả</a><button onclick="openDropModal(${p.id},${cur.oi})" style="flex:1;display:flex;align-items:center;justify-content:center;gap:4px;background:#f59e0b;color:#fff;border:none;padding:10px;border-radius:10px;font-weight:700;font-size:13px;cursor:pointer">🏁 Đã trả khách</button>`;
 
-    return `<div class="pcard ${allDone?'done':(!p.picked?'wait':'')}">
+    const editPickBtn = allDone ? '' : `<button onclick="openEditLoc(${p.id},'pick',0)" style="border:none;background:#e2e8f0;color:#334155;font-size:10px;padding:2px 6px;border-radius:6px;margin-left:4px;cursor:pointer">🗺️ Đổi điểm đón</button>`;
+
+    return `<div class="pcard ${allDone?'done':(!p.picked?'wait':'')}" style="padding:12px">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
-        <div style="display:flex;align-items:center;gap:6px"><span style="background:var(--t);color:#fff;width:20px;height:20px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:700">${i+1}</span><b style="font-size:14px">${p.name}</b>${p.phone?`<a href="tel:${p.phone}" style="font-size:11px;background:#e0f2fe;color:#0284c7;padding:2px 6px;border-radius:6px;text-decoration:none">📞 ${p.phone}</a>`:''}</div>
-        <div style="display:flex;align-items:center;gap:6px">${bdg}<button onclick="delP(${p.id})" style="border:none;background:none;color:var(--d);font-weight:700;font-size:14px">✕</button></div>
-      </div>
-      <div style="font-size:12px;color:var(--m);margin-bottom:4px">🟢 <b>Đón:</b> ${p.pickTxt}</div>
-      ${dropsHtml}
-      ${btns?`<div style="display:flex;gap:6px;margin-top:8px">${btns}</div>`:''}
-    </div>`;
-  }).join('');
-
-  // Thêm bảng tổng kết lãi ròng chuyến ghép nếu đang ở chế độ Xe Ghép
-  if(tripMode === 'ghep' && activeSeats > 0){
-    const estFuel = Math.round((maxKm / 100) * 7.5 * 20500);
-    const netProfit = totalGhep - estFuel - maxBot;
-    const summary = `<div style="background:#f0f9ff;border:1.5px solid #bae6fd;border-radius:14px;padding:12px;margin-bottom:10px">
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
-        <b style="font-size:13px;color:#0369a1">📊 TỔNG KẾT CHUYẾN XE GHÉP (${activeSeats}/4 ghế)</b>
-        <span style="font-size:14px;font-weight:800;color:#0284c7">${totalGhep.toLocaleString('vi-VN')}đ</span>
-      </div>
-      <div style="font-size:11px;color:#475569;display:flex;justify-content:space-between">
-        <span>⛽ Xăng (~${maxKm.toFixed(0)}km): ~${estFuel.toLocaleString('vi-VN')}đ</span>
-        <span>🛣️ BOT tuyến: ~${maxBot.toLocaleString('vi-VN')}đ</span>
-      </div>
-      <div style="margin-top:6px;padding-top:6px;border-top:1px dashed #7dd3fc;display:flex;justify-content:space-between;align-items:center">
-        <span style="font-size:12px;font-weight:700;color:#0f172a">💰 Lãi ròng thực tế (sau xăng + BOT):</span>
-        <b style="font-size:15px;color:${netProfit>=300000?'#00b14f':'#dc2626'}">${netProfit.toLocaleString('vi-VN')}đ</b>
-      </div>
-    </div>`;
-    box.innerHTML = box.innerHTML.replace(modeHtml, modeHtml + summary);
-  }
-};
-
-// Cho phép sửa tay giá ghế ghép của từng khách
-function editSeatFare(id, di, curVal){
-  const p = pax.find(x=>x.id===id); if(!p||!p.drops[di]) return;
-  const nv = prompt(`Sửa giá tiền cho khách ${p.name} (VNĐ):`, curVal);
-  if(nv !== null && !isNaN(parseFloat(nv))){
-    p.drops[di].customFare = parseFloat(nv);
-    localStorage.setItem('tx_pax', JSON.stringify(pax));
-    renderPax();
-  }
-}
-
-// Đồng bộ số tiền thực tế sang thanh gạt ngang khi bấm Đã trả
-const _origOpenDropModal = openDropModal;
-openDropModal = function(id, di){
-  const p=pax.find(x=>x.id===id);if(!p||!p.drops[di])return;
-  const d=p.drops[di],km=d.km??0,botFee=(d.bots||[]).reduce((s,b)=>s+(Number(b.f)||0),0);
-  const rawFare = d.km!=null ? (tripMode==='ghep' ? calcShareFare(km, botFee) : calcFare(km)) : 0;
-  const tot = d.customFare != null ? d.customFare : (tripMode==='ghep' ? rawFare : rawFare + botFee);
-  dropCtx={id,di,km};
-  document.getElementById('dmName').textContent=p.name + (tripMode==='ghep'?' (Xe ghép)':'');
-  document.getElementById('dmAmt').value=tot.toLocaleString('vi-VN');
-  const knob=document.getElementById('slKnob');knob.style.left='4px';
-  document.getElementById('dropModal').classList.add('open');
-};
 </script>
 <div id="dropModal" class="modal" style="justify-content:flex-end;background:rgba(0,0,0,.6)">
   <div style="background:#fff;border-top-left-radius:24px;border-top-right-radius:24px;padding:18px 16px 24px">
