@@ -2033,6 +2033,219 @@ openRouteTableModal = function(){
 
   document.getElementById('extraModal').classList.add('open');
 };
+var btnR = document.getElementById('btnHomeRoutes');
+if(btnR) btnR.onclick = function(){ openRouteTableModal(); };
+// Đồng bộ tuyến mới & Gói du lịch vào thanh chọn nhanh trong tab Đón/Trả
+function refreshQuickRoutes(){
+  var selR = document.getElementById('selQuickRoute');
+  if(!selR) return;
+  selR.innerHTML = '<option value="">⚡ Chọn nhanh tuyến cố định / Gói du lịch...</option>';
+  FIXED_ROUTES.forEach(function(r, idx){
+    selR.appendChild(htm('option',{value:'r_'+idx,txt:r.name + ' (Ghép ' + (r.ghep/1000) + 'k / Bao ' + (r.bao1/1000) + 'k)'}));
+  });
+  selR.appendChild(htm('option',{value:'tour_2n1d',txt:'🏖️ Gói Du Lịch 2 Ngày 1 Đêm (≤380km - 2.750k)'}));
+  selR.appendChild(htm('option',{value:'tour_3n2d',txt:'🏖️ Gói Du Lịch 3 Ngày 2 Đêm (≤520km - 4.000k)'}));
+
+  selR.onchange = function(){
+    var v = selR.value;
+    if(!v) return;
+    if(v === 'tour_2n1d'){
+      setTripMode('bao');
+      document.getElementById('ppick').value = 'Từ Sơn, Bắc Ninh';
+      var d1 = document.getElementById('pdrop') || document.querySelector('.drop-inp');
+      if(d1) d1.value = 'Tour Du Lịch 2 Ngày 1 Đêm (≤380km)';
+      if(document.getElementById('paxGroupFee')) document.getElementById('paxGroupFee').value = '2750000';
+      return;
+    }
+    if(v === 'tour_3n2d'){
+      setTripMode('bao');
+      document.getElementById('ppick').value = 'Từ Sơn, Bắc Ninh';
+      var d2 = document.getElementById('pdrop') || document.querySelector('.drop-inp');
+      if(d2) d2.value = 'Tour Du Lịch 3 Ngày 2 Đêm (≤520km)';
+      if(document.getElementById('paxGroupFee')) document.getElementById('paxGroupFee').value = '4000000';
+      return;
+    }
+    var idx = parseInt(v.replace('r_',''));
+    var r = FIXED_ROUTES[idx];
+    if(r){
+      document.getElementById('ppick').value = r.pick;
+      var d = document.getElementById('pdrop') || document.querySelector('.drop-inp');
+      if(d) d.value = r.drop;
+    }
+  };
+}
+refreshQuickRoutes();
+var _origOpenRTM = openRouteTableModal;
+openRouteTableModal = function(){ _origOpenRTM(); refreshQuickRoutes(); };
+function openTourQuoteModal(){
+  document.getElementById('exTitle').textContent = '🏖️ Báo Giá & Tính Vượt Km Du Lịch';
+  var body = document.getElementById('exBody'); body.innerHTML = '';
+
+  var selPkg = htm('select',{cls:'inp',css:'margin-bottom:8px;font-size:12px'},[
+    htm('option',{value:'1|220|1550000',txt:'1 Ngày (Về trong ngày • ≤220km • 1.550k)'}),
+    htm('option',{value:'2|380|2750000',txt:'2 Ngày 1 Đêm (≤380km • 2.750k)'}),
+    htm('option',{value:'3|520|4000000',txt:'3 Ngày 2 Đêm (≤520km • 4.000k)'})
+  ]);
+  var inpRealKm = htm('input',{type:'number',placeholder:'Nhập tổng km thực tế (để tính vượt)',cls:'inp',css:'margin-bottom:8px;font-size:12px'});
+  var inpBot = htm('input',{type:'number',value:'0',placeholder:'Phí cầu đường BOT (VNĐ)',cls:'inp',css:'margin-bottom:8px;font-size:12px'});
+  var resBox = htm('div',{css:'background:#f0f9ff;border:1.5px solid #7dd3fc;border-radius:12px;padding:10px;margin-bottom:10px;font-size:12px;line-height:1.6'});
+
+  function calcTour(){
+    var parts = selPkg.value.split('|');
+    var days = parts[0], maxKm = parseFloat(parts[1]), baseP = parseFloat(parts[2]);
+    var realKm = parseFloat(inpRealKm.value) || 0;
+    var bot = parseFloat(inpBot.value) || 0;
+    var overKm = Math.max(0, realKm - maxKm);
+    var overFee = overKm * 8000;
+    var tot = baseP + overFee + bot;
+
+    resBox.innerHTML = '<div>• Giá gói cơ bản (≤' + maxKm + 'km): <b>' + baseP.toLocaleString('vi-VN') + 'đ</b></div>'
+      + '<div>• Vượt định mức: <b>' + overKm + ' km</b> × 8.000đ = <b style="color:#d97706">+' + overFee.toLocaleString('vi-VN') + 'đ</b></div>'
+      + '<div style="margin-top:4px;padding-top:4px;border-top:1px dashed #38bdf8;font-size:14px;color:#0369a1">👉 TỔNG CỘNG: <b>' + tot.toLocaleString('vi-VN') + 'đ</b></div>';
+  }
+  selPkg.onchange = calcTour; inpRealKm.oninput = calcTour; inpBot.oninput = calcTour;
+
+  body.appendChild(htm('label',{css:'font-size:11px;font-weight:700;color:#475569;display:block;margin-bottom:3px',txt:'Chọn gói thuê xe theo ngày:'}));
+  body.appendChild(selPkg);
+  body.appendChild(htm('label',{css:'font-size:11px;font-weight:700;color:#475569;display:block;margin-bottom:3px',txt:'Tổng km đồng hồ xe (nếu tính lúc trả khách):'}));
+  body.appendChild(inpRealKm);
+  body.appendChild(htm('label',{css:'font-size:11px;font-weight:700;color:#475569;display:block;margin-bottom:3px',txt:'Phí trạm thu phí BOT phát sinh (nếu có):'}));
+  body.appendChild(inpBot);
+  body.appendChild(resBox);
+  calcTour();
+
+  body.appendChild(htm('button',{cls:'btn btn-p',css:'width:100%;font-size:13px;padding:12px',txt:'📋 Xuất Báo Giá Du Lịch gửi Zalo',clk:function(){
+    var parts = selPkg.value.split('|');
+    var maxKm = parseFloat(parts[1]), baseP = parseFloat(parts[2]);
+    var pkgName = selPkg.options[selPkg.selectedIndex].text.split('(')[0].trim();
+    var drvName = driverCfg.name ? ('Tài xế ' + driverCfg.name) : 'Xe Dịch Vụ';
+    var carInfo = (driverCfg.car || 'Xe xăng 4-5 chỗ') + (driverCfg.plate ? (' • BKS: ' + driverCfg.plate) : '');
+
+    var msg = '🏖️ BÁO GIÁ THUÊ XE DU LỊCH TRỌN GÓI\n'
+      + '━━━━━━━━━━━━━━━━━━\n'
+      + '🗓️ Gói thuê: ' + pkgName + '\n'
+      + '📏 Định mức quãng đường: Tối đa ' + maxKm + ' km\n'
+      + '💰 Giá trọn gói: ' + baseP.toLocaleString('vi-VN') + 'đ\n'
+      + '📌 Quy định phát sinh (nếu đi lố):\n'
+      + '   • Vượt định mức km: +8.000đ/km (chốt theo đồng hồ ODO xe).\n'
+      + '   • Phí cầu đường BOT & vé gửi xe: Thanh toán theo thực tế.\n'
+      + '   • Ăn nghỉ lái xe: Khách lo theo đoàn hoặc phụ cấp 350.000đ/đêm.\n'
+      + '🚘 Phương tiện: ' + carInfo + ' (' + drvName + ')\n'
+      + '━━━━━━━━━━━━━━━━━━\n'
+      + 'Anh/chị cần tư vấn lịch trình chi tiết cứ nhắn em hỗ trợ ngay nhé ạ!';
+    if(navigator.clipboard) navigator.clipboard.writeText(msg);
+    appAlert('🏖️ Đã Xuất Báo Giá', 'Đã sao chép mẫu báo giá Du lịch theo ngày! Bạn mở Zalo và dán gửi cho khách tham khảo nhé.');
+  }}));
+
+  document.getElementById('extraModal').classList.add('open');
+}
+
+var _origRTM_Tour = openRouteTableModal;
+openRouteTableModal = function(){
+  _origRTM_Tour();
+  var body = document.getElementById('exBody');
+  if(body && !document.getElementById('btnOpenTourQuote')){
+    var bTour = htm('button',{id:'btnOpenTourQuote',cls:'btn btn-b',css:'width:100%;margin-bottom:8px;font-size:13px;padding:11px',txt:'🏖️ Báo giá Du lịch Zalo & Tính vượt km',clk:openTourQuoteModal});
+    body.insertBefore(bTour, body.firstChild);
+  }
+};
+openTourQuoteModal = function(){
+  document.getElementById('exTitle').textContent = '🏖️ Báo Giá & Quyết Toán Tour Chi Tiết';
+  var body = document.getElementById('exBody'); body.innerHTML = '';
+
+  var inpDest = htm('input',{placeholder:'VD: Từ Sơn ➔ Sa Pa (Lào Cai)',cls:'inp',css:'margin-bottom:7px;font-size:12px'});
+  var selPkg = htm('select',{cls:'inp',css:'margin-bottom:7px;font-size:12px'},[
+    htm('option',{value:'1|0|220|1550000',txt:'1 Ngày (Về trong ngày • ≤220km • 1.550k)'}),
+    htm('option',{value:'2|1|380|2750000',txt:'2 Ngày 1 Đêm (≤380km • 2.750k)'}),
+    htm('option',{value:'3|2|520|4000000',txt:'3 Ngày 2 Đêm (≤520km • 4.000k)'}),
+    htm('option',{value:'4|3|680|5200000',txt:'4 Ngày 3 Đêm (≤680km • 5.200k)'})
+  ]);
+
+  var inpOdo1 = htm('input',{type:'number',placeholder:'ODO lúc đi (km)',cls:'inp',css:'flex:1;font-size:12px'});
+  var inpOdo2 = htm('input',{type:'number',placeholder:'ODO lúc về (km)',cls:'inp',css:'flex:1;font-size:12px'});
+
+  var selStay = htm('select',{cls:'inp',css:'flex:1;font-size:11px'},[
+    htm('option',{value:'0',txt:'Ăn nghỉ: Khách lo theo đoàn (0đ)'}),
+    htm('option',{value:'350000',txt:'Ăn nghỉ: Tài xế tự túc (+350k/đêm)'})
+  ]);
+  var inpLateH = htm('input',{type:'number',value:'0',placeholder:'Giờ lố >21h',cls:'inp',css:'width:95px;font-size:12px'});
+
+  var inpBot = htm('input',{type:'number',value:'0',placeholder:'Phí BOT cao tốc',cls:'inp',css:'flex:1;font-size:12px'});
+  var inpPark = htm('input',{type:'number',value:'0',placeholder:'Vé gửi xe / bến bãi',cls:'inp',css:'flex:1;font-size:12px'});
+
+  var resBox = htm('div',{css:'background:#f0f9ff;border:1.5px solid #7dd3fc;border-radius:12px;padding:10px;margin:8px 0;font-size:11.5px;line-height:1.65'});
+  var lastSummary = '';
+
+  function calcDetailTour(){
+    var parts = selPkg.value.split('|');
+    var days = parseInt(parts[0]), nights = parseInt(parts[1]), maxKm = parseFloat(parts[2]), baseP = parseFloat(parts[3]);
+    var o1 = parseFloat(inpOdo1.value) || 0, o2 = parseFloat(inpOdo2.value) || 0;
+    var realKm = (o2 > o1 && o1 > 0) ? (o2 - o1) : (o2 > 0 && o1 === 0 ? o2 : 0);
+    var overKm = realKm > 0 ? Math.max(0, realKm - maxKm) : 0;
+    var overFee = overKm * 8000;
+
+    var stayUnit = parseFloat(selStay.value) || 0;
+    var stayFee = stayUnit * nights;
+    var lateH = parseFloat(inpLateH.value) || 0;
+    var lateFee = lateH * 50000;
+    var botFee = parseFloat(inpBot.value) || 0;
+    var parkFee = parseFloat(inpPark.value) || 0;
+
+    var tot = baseP + overFee + stayFee + lateFee + botFee + parkFee;
+
+    resBox.innerHTML = '<div>• Giá gói cơ bản (≤' + maxKm + 'km): <b>' + baseP.toLocaleString('vi-VN') + 'đ</b></div>'
+      + (realKm > 0 ? ('<div>• Đã chạy thực tế: <b>' + realKm + ' km</b> (Vượt <b>' + overKm + ' km</b> × 8k = <b style="color:#d97706">+' + overFee.toLocaleString('vi-VN') + 'đ</b>)</div>') : '')
+      + (stayFee > 0 ? ('<div>• Phụ cấp ăn nghỉ (' + nights + ' đêm × 350k): <b>+' + stayFee.toLocaleString('vi-VN') + 'đ</b></div>') : '')
+      + (lateFee > 0 ? ('<div>• Phụ thu ngoài giờ (' + lateH + 'h × 50k): <b>+' + lateFee.toLocaleString('vi-VN') + 'đ</b></div>') : '')
+      + ((botFee + parkFee) > 0 ? ('<div>• Cầu đường BOT & Bến bãi: <b>+' + (botFee + parkFee).toLocaleString('vi-VN') + 'đ</b></div>') : '')
+      + '<div style="margin-top:5px;padding-top:5px;border-top:1px dashed #38bdf8;font-size:15px;color:#0369a1">👉 TỔNG THANH TOÁN: <b>' + tot.toLocaleString('vi-VN') + 'đ</b></div>';
+
+    var destTxt = inpDest.value.trim() || 'Theo lịch trình yêu cầu';
+    var pkgName = selPkg.options[selPkg.selectedIndex].text.split('(')[0].trim();
+    var drvName = driverCfg.name ? ('Tài xế ' + driverCfg.name) : 'Xe Dịch Vụ';
+    var carInfo = (driverCfg.car || 'Xe xăng 4-5 chỗ') + (driverCfg.plate ? (' • BKS: ' + driverCfg.plate) : '');
+
+    lastSummary = (realKm > 0 ? '🧾 PHIẾU QUYẾT TOÁN TOUR DU LỊCH\n' : '🏖️ BÁO GIÁ THUÊ XE DU LỊCH TRỌN GÓI\n')
+      + '━━━━━━━━━━━━━━━━━━\n'
+      + '📍 Hành trình: ' + destTxt + '\n'
+      + '🗓️ Gói thuê: ' + pkgName + ' (Định mức ≤' + maxKm + 'km)\n'
+      + '💰 Giá gói cơ bản: ' + baseP.toLocaleString('vi-VN') + 'đ\n'
+      + (realKm > 0 ? ('⏱️ Đồng hồ ODO: ' + (o1>0 ? (o1 + ' ➔ ' + o2 + ' = ') : '') + realKm + ' km (Vượt ' + overKm + ' km: +' + overFee.toLocaleString('vi-VN') + 'đ)\n') : ('📌 Quy định vượt km: +8.000đ/km nếu vượt quá ' + maxKm + ' km.\n'))
+      + (stayFee > 0 ? ('🏨 Phụ cấp ăn nghỉ lái xe (' + nights + ' đêm): +' + stayFee.toLocaleString('vi-VN') + 'đ\n') : '🏨 Ăn nghỉ lái xe: Khách lo theo đoàn (hoặc +350k/đêm nếu tự túc).\n')
+      + (lateFee > 0 ? ('🌙 Phụ thu ngoài giờ sau 21h (' + lateH + 'h): +' + lateFee.toLocaleString('vi-VN') + 'đ\n') : '')
+      + ((botFee + parkFee) > 0 ? ('🛣️ Phí BOT & Gửi xe thực tế: +' + (botFee + parkFee).toLocaleString('vi-VN') + 'đ\n') : '🛣️ Phí cầu đường BOT & Vé gửi xe: Thanh toán theo thực tế.\n')
+      + '━━━━━━━━━━━━━━━━━━\n'
+      + '👉 TỔNG CỘNG: ' + tot.toLocaleString('vi-VN') + 'đ\n'
+      + '🚘 Xe phục vụ: ' + carInfo + ' (' + drvName + ')';
+  }
+
+  [selPkg, inpDest, inpOdo1, inpOdo2, selStay, inpLateH, inpBot, inpPark].forEach(function(el){
+    el.oninput = calcDetailTour; el.onchange = calcDetailTour;
+  });
+
+  body.appendChild(htm('label',{css:'font-size:11px;font-weight:700;color:#475569;display:block;margin-bottom:2px',txt:'1. Điểm đến / Lịch trình & Gói ngày:'}));
+  body.appendChild(inpDest);
+  body.appendChild(selPkg);
+
+  body.appendChild(htm('label',{css:'font-size:11px;font-weight:700;color:#475569;display:block;margin-bottom:2px',txt:'2. Chốt đồng hồ ODO (Để trống nếu báo giá trước):'}));
+  body.appendChild(htm('div',{css:'display:flex;gap:6px;margin-bottom:7px'},[inpOdo1, inpOdo2]));
+
+  body.appendChild(htm('label',{css:'font-size:11px;font-weight:700;color:#475569;display:block;margin-bottom:2px',txt:'3. Ăn nghỉ tài xế & Giờ phát sinh sau 21h:'}));
+  body.appendChild(htm('div',{css:'display:flex;gap:6px;margin-bottom:7px'},[selStay, inpLateH]));
+
+  body.appendChild(htm('label',{css:'font-size:11px;font-weight:700;color:#475569;display:block;margin-bottom:2px',txt:'4. Phí trạm BOT & Vé gửi xe bến bãi (VNĐ):'}));
+  body.appendChild(htm('div',{css:'display:flex;gap:6px;margin-bottom:4px'},[inpBot, inpPark]));
+
+  body.appendChild(resBox);
+  calcDetailTour();
+
+  body.appendChild(htm('button',{cls:'btn btn-p',css:'width:100%;font-size:13px;padding:12px',txt:'📋 Xuất Báo Giá / Quyết Toán gửi Zalo',clk:function(){
+    if(navigator.clipboard) navigator.clipboard.writeText(lastSummary);
+    appAlert('📋 Đã Sao Chép', 'Đã copy chi tiết Báo giá / Quyết toán tour! Bạn dán gửi Zalo cho khách nhé.');
+  }}));
+
+  document.getElementById('extraModal').classList.add('open');
+};
 
 </script>
 </body>
