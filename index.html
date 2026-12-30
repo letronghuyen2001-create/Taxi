@@ -2394,6 +2394,38 @@ appAlert = function(t, m){
   clearTimeout(toast._tm);
   toast._tm = setTimeout(function(){ toast.style.display = 'none'; }, isErr ? 3200 : 2200);
 };
+var _prevProfModal2 = openDriverProfileModal;
+openDriverProfileModal = function(){
+  _prevProfModal2();
+  var m = document.getElementById('uiDlgM');
+  var bk = document.getElementById('bkDataBox');
+  if(m && !document.getElementById('drZaloGrp')){
+    var lbl = htm('b',{css:'display:block;margin-top:6px',txt:'Link nhóm Zalo xe ghép (Tự động mời khách):'});
+    var inp = htm('input',{id:'drZaloGrp',value:driverCfg.zaloGroup||'',placeholder:'Dán link https://zalo.me'});
+    if(bk){ m.insertBefore(lbl, bk); m.insertBefore(inp, bk); }
+    else{ m.appendChild(lbl); m.appendChild(inp); }
+
+    var bSave = document.querySelector('#uiDlgB .btn-p');
+    if(bSave){
+      var _oldSave = bSave.onclick;
+      bSave.onclick = function(){
+        var zg = document.getElementById('drZaloGrp') ? document.getElementById('drZaloGrp').value.trim() : '';
+        _oldSave();
+        driverCfg.zaloGroup = zg;
+        setStore('tx_driver', driverCfg);
+      };
+    }
+  }
+};
+
+var _prevBuildThanks = buildThanksMsg;
+buildThanksMsg = function(custName, tripsCnt, isShortTrip){
+  var baseMsg = _prevBuildThanks(custName, tripsCnt, isShortTrip);
+  if(driverCfg.zaloGroup){
+    baseMsg += '\n👥 Nhóm Zalo săn chuyến giá ưu đãi & cập nhật giờ xe chạy: ' + driverCfg.zaloGroup;
+  }
+  return baseMsg;
+};
 
 </script>
 </body>
