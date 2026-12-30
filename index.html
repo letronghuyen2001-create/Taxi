@@ -1630,6 +1630,58 @@ openDropModal = function(id, di){
   }
   _ensurePayUI(id, di);
 };
+// === ÂM THANH "TING" + RUNG PHẢN HỒI THÔNG MINH (KHÔNG CẦN FILE MP3) ===
+function playTing(type='ok'){
+  if(navigator.vibrate) navigator.vibrate(type==='warn' ? [150,80,150] : 80);
+  try{
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const osc = ctx.createOscillator(), gain = ctx.createGain();
+    osc.connect(gain); gain.connect(ctx.destination);
+    osc.type = 'sine';
+    if(type === 'ok'){
+      osc.frequency.setValueAtTime(880, ctx.currentTime);
+      osc.frequency.setValueAtTime(1320, ctx.currentTime + 0.08);
+      gain.gain.setValueAtTime(0.25, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.35);
+      osc.start(); osc.stop(ctx.currentTime + 0.35);
+    } else {
+      osc.frequency.setValueAtTime(660, ctx.currentTime);
+      gain.gain.setValueAtTime(0.2, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.25);
+      osc.start(); osc.stop(ctx.currentTime + 0.25);
+    }
+  }catch(e){}
+}
+
+// 1. Kêu "Ting!" & rung khi gạt chốt trả khách hoặc bấm Đã đón
+const _sndRenderHist = renderHist;
+renderHist = function(){
+  _sndRenderHist();
+  playTing('ok');
+};
+const _sndMarkPick = markPick;
+markPick = function(id){
+  playTing('ok');
+  _sndMarkPick(id);
+};
+
+// 2. Nhắc nhở trước giờ hẹn đón 15 phút (tự động kiểm tra mỗi 30 giây)
+setInterval(() => {
+  const now = new Date();
+  const curMin = now.getHours() * 60 + now.getMinutes();
+  pax.forEach(p => {
+    if(!p.picked && p.pickTime && !p._reminded){
+      const [hh, mm] = p.pickTime.split(':').map(Number);
+      const targetMin = hh * 60 + mm;
+      const diff = targetMin - curMin;
+      if(diff > 0 && diff <= 15){
+        p._reminded = true;
+        playTing('warn');
+        appAlert('⏰ Sắp Tới Giờ Đón Khách!', `Còn ${diff} phút nữa (${p.pickTime}) tới giờ đón khách <b>${p.name}</b> tại ${p.pickTxt}.`);
+      }
+    }
+  });
+}, 30000);
 </script>
 <div id="dropModal" class="modal" style="justify-content:flex-end;background:rgba(0,0,0,.6)">
   <div style="background:#fff;border-top-left-radius:24px;border-top-right-radius:24px;padding:18px 16px 24px">
