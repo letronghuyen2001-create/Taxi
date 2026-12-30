@@ -1072,6 +1072,105 @@ openDropModal = function(id, di){
   const knob=document.getElementById('slKnob');knob.style.left='4px';
   document.getElementById('dropModal').classList.add('open');
 };
+// Hàm mở hộp thoại chọn giờ hẹn đón đẹp
+function setPaxTime(id){
+  const p = pax.find(x=>x.id===id); if(!p) return;
+  document.getElementById('uiDlgT').textContent = '⏰ Giờ Hẹn Đón Khách';
+  document.getElementById('uiDlgM').innerHTML = `Chọn giờ hẹn đón khách <b>${p.name}</b>:<input id="uiTimeInp" type="time" value="${p.pickTime||''}" style="width:100%;margin-top:10px;padding:10px;border:1.5px solid var(--p);border-radius:10px;font-size:20px;font-weight:700;text-align:center;outline:none">`;
+  document.getElementById('uiDlgB').innerHTML = `<button class="btn btn-o" style="padding:9px 14px" onclick="clearPaxTime(${id})">Xóa giờ</button><button id="uiTmOk" class="btn btn-s" style="padding:9px 22px">OK</button>`;
+  document.getElementById('uiTmOk').onclick = async () => {
+    p.pickTime = document.getElementById('uiTimeInp').value;
+    document.getElementById('uiDlg').classList.remove('open');
+    await recalcAll();
+  };
+  document.getElementById('uiDlg').classList.add('open');
+}
+async function clearPaxTime(id){
+  const p = pax.find(x=>x.id===id); if(!p) return;
+  p.pickTime = '';
+  document.getElementById('uiDlg').classList.remove('open');
+  await recalcAll();
+}
+
+// Nâng cấp sắp xếp: Ưu tiên Giờ hẹn sớm -> Khoảng cách gần -> xa
+const _baseRecalc = recalcAll;
+recalcAll = async function(){
+  await _baseRecalc();
+  if(pax.length > 1){
+    pax.sort((a,b)=>{
+      const aDone = a.drops.every(d=>d.done), bDone = b.drops.every(d=>d.done);
+      if(aDone !== bDone) return aDone ? 1 : -1;
+      // Nếu cả 2 đều đang chờ đón và có đặt giờ hẹn -> xếp giờ sớm lên trước
+      if(!a.picked && !b.picked){
+        if(a.pickTime && b.pickTime && a.pickTime !== b.pickTime) return a.pickTime.localeCompare(b.pickTime);
+        if(a.pickTime && !b.pickTime) return -1;
+        if(!a.pickTime && b.pickTime) return 1;
+      }
+      // Nếu một người đã lên xe, một người chờ đón có giờ hẹn rất gần hoặc chưa tới giờ -> giữ ưu tiên người hẹn giờ lên trước nếu chưa đón
+      if(!a.picked && a.pickTime && b.picked) return -1;
+      if(!b.picked && b.pickTime && a.picked) return 1;
+
+      if(carC){
+        const aTarget = !a.picked ? a.pickC : (a.drops.find(d=>!d.done)?.c);
+        const bTarget = !b.picked ? b.pickC : (b.drops.find(d=>!d.done)?.c);
+        const da = aTarget ? hav(carC[0],carC[1],aTarget[0],aTarget[1]) : 9999;
+        const db = bTarget ? hav(carC[0],carC[1],bTarget[0],bTarget[1]) : 9999;
+        return da - db;
+      }
+      return 0;
+    });
+    localStorage.setItem('tx_pax', JSON.stringify(pax));
+    renderPax();
+  }
+};
+
+// Hiển thị nút Đặt giờ hẹn ngay cạnh tên khách
+const _baseRender = renderPax;
+renderPax = function(){
+  _baseRender();
+  const cards = document.querySelectorAll('#plist .pcard');
+  pax.forEach((p, idx) => {
+    const card = cards[idx];
+    if(!card) return;
+    const headerLeft = card.querySelector('div > div');
+    if(headerLeft && !headerLeft.querySelector('.tm-btn')){
+      const tmBadge = document.createElement('button');
+      tmBadge.className = 'tm-btn';
+      tmBadge.onclick = () => setPaxTime(p.id);
+      tmBadge.style.cssText = `border:none;padding:3px 7px;border-radius:6px;font-size:11px;font-weight:700;cursor:pointer;background:${p.pickTime?'#fef3c7':'#f1f5f9'};color:${p.pickTime?'#b45309':'#475569'}`;
+      tmBadge.textContent = p.pickTime ? `⏰ ${p.pickTime}` : '⏰ Đặt giờ';
+      headerLeft.appendChild(tmBadge);
+    }
+  });
+};
+document.addEventListener('click', async (e) => {
+  const btn = e.target.closest('button');
+  if(btn && btn.textContent.includes('LƯU VÀO LỘ TRÌNH')){
+    const tInp = document.getElementById('ptime');
+    const tVal = tInp ? tInp.value : '';
+    if(tVal){
+      setTimeout(async () => {
+        if(pax.length > 0){
+          const newest = pax.reduce((a,b) => a.id > b.id ? a : b);
+          newest.pickTime = tVal;
+          if(tInp) tInp.value = '';
+          await recalcAll();
+        }
+      }, 400);
+    }
+  }
+});
+(()=>{
+  const pickInput = document.getElementById('ppick');
+  if(pickInput && !document.getElementById('ptime')){
+    const row = pickInput.closest('.fg') || pickInput.parentElement;
+    const timeBox = document.createElement('div');
+    timeBox.className = 'fg';
+    timeBox.style.marginTop = '6px';
+    timeBox.innerHTML = `<label style="font-size:11px;font-weight:700;color:#b45309">⏰ Giờ hẹn đón (để trống nếu đón ngay)</label><input id="ptime" type="time" style="width:100%;padding:9px;border:1.5px solid #cbd5e1;border-radius:10px;font-size:14px;font-weight:700;background:#fff">`;
+    row.parentNode.insertBefore(timeBox, row.nextSibling);
+  }
+})();
 </script>
 <div id="dropModal" class="modal" style="justify-content:flex-end;background:rgba(0,0,0,.6)">
   <div style="background:#fff;border-top-left-radius:24px;border-top-right-radius:24px;padding:18px 16px 24px">
