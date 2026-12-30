@@ -1560,6 +1560,183 @@ addPax = async function(){
   if(document.getElementById('paxGroupCnt')) document.getElementById('paxGroupCnt').value = '1';
   if(document.getElementById('paxGroupFee')) document.getElementById('paxGroupFee').value = '';
 };
+var FIXED_ROUTES = getStore('tx_routes', [
+  {id:'nb', name:'Từ Sơn ➔ Sân bay Nội Bài', keys:['noi bai','nội bài','san bay'], pick:'Từ Sơn, Bắc Ninh', drop:'Sân bay Quốc tế Nội Bài', km:30, ghep:150000, bao1:280000, bao2:480000},
+  {id:'hn', name:'Từ Sơn ➔ Trung tâm Hà Nội', keys:['ha noi','hà nội','my dinh','giap bat','hoan kiem','cau giay'], pick:'Từ Sơn, Bắc Ninh', drop:'Trung tâm Hà Nội', km:22, ghep:120000, bao1:250000, bao2:430000},
+  {id:'td', name:'Từ Sơn ➔ Tam Đảo (Vĩnh Phúc)', keys:['tam dao','tam đảo'], pick:'Từ Sơn, Bắc Ninh', drop:'Thị trấn Tam Đảo, Vĩnh Phúc', km:80, ghep:230000, bao1:800000, bao2:1200000},
+  {id:'nbh', name:'Từ Sơn ➔ Tràng An / Bái Đính', keys:['trang an','tràng an','bai dinh','bái đính','ninh binh','ninh bình'], pick:'Từ Sơn, Bắc Ninh', drop:'KDL Tràng An, Ninh Bình', km:120, ghep:280000, bao1:1100000, bao2:1650000},
+  {id:'hl', name:'Từ Sơn ➔ Hạ Long / Bãi Cháy', keys:['ha long','hạ long','bai chay','bãi cháy','quang ninh','quảng ninh'], pick:'Từ Sơn, Bắc Ninh', drop:'Bãi Cháy, Hạ Long, Quảng Ninh', km:140, ghep:330000, bao1:1300000, bao2:1950000},
+  {id:'tm', name:'Từ Sơn / HN ➔ Thành Minh (Thạch Thành)', keys:['thanh minh','thành minh','thanh vinh','thành vinh','thach thanh','thạch thành'], pick:'Từ Sơn, Bắc Ninh', drop:'Xã Thành Minh, Thạch Thành, Thanh Hóa', km:152, ghep:400000, bao1:1450000, bao2:2100000},
+  {id:'ss', name:'Từ Sơn ➔ Sầm Sơn (Thanh Hóa)', keys:['sam son','sầm sơn'], pick:'Từ Sơn, Bắc Ninh', drop:'TP. Sầm Sơn, Thanh Hóa', km:190, ghep:430000, bao1:1750000, bao2:2500000}
+]);
+
+function matchFixedRoute(pTxt, dTxt){
+  var s = ((pTxt || '') + ' ' + (dTxt || '')).toLowerCase();
+  if(!s.trim()) return null;
+  return FIXED_ROUTES.find(function(r){
+    return r.keys.some(function(k){ return s.indexOf(k) !== -1; });
+  }) || null;
+}
+
+function openRouteTableModal(){
+  document.getElementById('exTitle').textContent = '📋 Bảng Giá Tuyến Cố Định (Xe Xăng)';
+  var body = document.getElementById('exBody'); body.innerHTML = '';
+
+  FIXED_ROUTES.forEach(function(r, idx){
+    body.appendChild(htm('div',{css:'background:#f8fafc;border:1.5px solid #e2e8f0;border-radius:12px;padding:10px;margin-bottom:8px'},[
+      htm('div',{css:'display:flex;justify-content:space-between;align-items:center;margin-bottom:5px'},[
+        htm('b',{css:'font-size:13px;color:#0f172a',txt:r.name + ' (~' + r.km + 'km)'}),
+        htm('button',{cls:'btn btn-o',css:'padding:3px 8px;font-size:11px',txt:'✏️ Sửa',clk:function(){ editFixedRoute(idx); }})
+      ]),
+      htm('div',{css:'display:grid;grid-template-columns:1fr 1fr 1fr;gap:4px;font-size:11px;text-align:center;background:#fff;padding:6px;border-radius:8px'},[
+        htm('div',{},[htm('div',{css:'color:#64748b',txt:'Xe ghép'}),htm('b',{css:'color:#0284c7',txt:(r.ghep/1000)+'k/ghế'})]),
+        htm('div',{},[htm('div',{css:'color:#64748b',txt:'Bao 1 chiều'}),htm('b',{css:'color:#00b14f',txt:(r.bao1/1000)+'k'})]),
+        htm('div',{},[htm('div',{css:'color:#64748b',txt:'Bao 2 chiều'}),htm('b',{css:'color:#d97706',txt:(r.bao2/1000)+'k'})])
+      ])
+    ]));
+  });
+
+  body.appendChild(htm('div',{css:'background:#fefce8;border:1px solid #fde047;border-radius:12px;padding:10px;margin:10px 0;font-size:11px;color:#713f12;line-height:1.6'},[
+    htm('b',{css:'display:block;margin-bottom:3px',txt:'📌 Điều kiện áp dụng bảng giá:'}),
+    htm('div',{txt:'1. Xe ghép: Giá trọn gói theo ghế (đã gồm xăng & phí cầu đường BOT).'}),
+    htm('div',{txt:'2. Bao xe: Giá xe riêng 4-5 chỗ (chưa gồm phí BOT nếu đi cao tốc).'}),
+    htm('div',{txt:'3. Khứ hồi trong ngày: Miễn phí 60 phút chờ đầu, từ giờ thứ 2 phụ thu 50.000đ/giờ.'})
+  ]));
+
+  body.appendChild(htm('button',{cls:'btn btn-p',css:'width:100%;font-size:13px;padding:12px',txt:'📋 Copy Bảng Giá & Điều Kiện gửi Zalo',clk:function(){
+    var drvName = driverCfg.name ? ('Tài xế ' + driverCfg.name) : 'Xe Dịch Vụ';
+    var carInfo = (driverCfg.car || 'Xe xăng 4-5 chỗ') + (driverCfg.plate ? (' • BKS: ' + driverCfg.plate) : '');
+    var lines = ['🚖 BẢNG GIÁ XE DỊCH VỤ TUYẾN CỐ ĐỊNH', '🚘 ' + carInfo + ' (' + drvName + ')', '━━━━━━━━━━━━━━━━━━'];
+    FIXED_ROUTES.forEach(function(r){
+      lines.push('📍 ' + r.name + ':');
+      lines.push('   • Xe ghép: ' + (r.ghep/1000) + 'k/ghế | Bao 1C: ' + (r.bao1/1000) + 'k | 2C: ' + (r.bao2/1000) + 'k');
+    });
+    lines.push('━━━━━━━━━━━━━━━━━━');
+    lines.push('📌 ĐIỀU KIỆN ÁP DỤNG:');
+    lines.push('• Xe ghép: Giá trọn gói (đã bao gồm xăng & phí BOT).');
+    lines.push('• Bao xe: Chưa bao gồm phí cầu đường cao tốc (nếu đi cao tốc).');
+    lines.push('• Đi 2 chiều trong ngày: Miễn phí 60 phút chờ đầu, từ giờ thứ 2 tính 50k/giờ.');
+    lines.push('👉 Anh/chị đặt xe nhắn em trước để giữ ghế & đón tận nơi đúng giờ nhé ạ!');
+    if(navigator.clipboard) navigator.clipboard.writeText(lines.join('\n'));
+    appAlert('📋 Đã Copy Bảng Giá', 'Đã sao chép toàn bộ bảng giá tuyến & điều kiện! Bạn dán gửi Zalo cho khách nhé.');
+  }}));
+
+  document.getElementById('extraModal').classList.add('open');
+}
+
+function editFixedRoute(idx){
+  var r = FIXED_ROUTES[idx]; if(!r) return;
+  document.getElementById('extraModal').classList.remove('open');
+  document.getElementById('uiDlgT').textContent = '✏️ Sửa Giá: ' + r.name;
+  var m = document.getElementById('uiDlgM'); m.innerHTML = ''; m.style.textAlign = 'left'; m.style.fontSize = '11px';
+  m.appendChild(htm('b',{txt:'Giá Xe ghép (VNĐ/ghế):'}));
+  m.appendChild(htm('input',{id:'erGhep',type:'number',value:r.ghep,cls:'inp',css:'margin:3px 0 6px'}));
+  m.appendChild(htm('b',{txt:'Giá Bao xe 1 chiều (VNĐ):'}));
+  m.appendChild(htm('input',{id:'erBao1',type:'number',value:r.bao1,cls:'inp',css:'margin:3px 0 6px'}));
+  m.appendChild(htm('b',{txt:'Giá Bao xe 2 chiều trong ngày (VNĐ):'}));
+  m.appendChild(htm('input',{id:'erBao2',type:'number',value:r.bao2,cls:'inp',css:'margin:3px 0 6px'}));
+  var b = document.getElementById('uiDlgB'); b.innerHTML = '';
+  b.appendChild(htm('button',{cls:'btn btn-o',txt:'Huỷ',clk:function(){document.getElementById('uiDlg').classList.remove('open');}}));
+  b.appendChild(htm('button',{cls:'btn btn-p',txt:'💾 Lưu giá tuyến',clk:function(){
+    r.ghep = parseFloat(document.getElementById('erGhep').value) || r.ghep;
+    r.bao1 = parseFloat(document.getElementById('erBao1').value) || r.bao1;
+    r.bao2 = parseFloat(document.getElementById('erBao2').value) || r.bao2;
+    setStore('tx_routes', FIXED_ROUTES);
+    document.getElementById('uiDlg').classList.remove('open');
+    openRouteTableModal();
+  }}));
+  document.getElementById('uiDlg').classList.add('open');
+}
+
+// Gắn nút Giá tuyến lên Trang chủ & Chọn nhanh tuyến trong Đón/Trả
+(function(){
+  var g4 = document.querySelector('#tabHome .grid4');
+  if(g4 && !document.getElementById('btnHomeRoutes')){
+    g4.style.gridTemplateColumns = 'repeat(5, 1fr)';
+    var it = htm('div',{id:'btnHomeRoutes',cls:'gitem',clk:openRouteTableModal},[
+      htm('div',{cls:'gico',css:'background:#f3e8ff',txt:'📋'}),
+      htm('span',{txt:'Giá tuyến'})
+    ]);
+    g4.appendChild(it);
+  }
+
+  var pCard = document.querySelector('#tabPax .card');
+  var pPick = document.getElementById('ppick');
+  if(pCard && pPick && !document.getElementById('selQuickRoute')){
+    var selR = htm('select',{id:'selQuickRoute',cls:'inp',css:'margin-bottom:8px;background:#f3e8ff;border-color:#d8b4fe;color:#581c87;font-size:12px'},[
+      htm('option',{value:'',txt:'⚡ Chọn nhanh tuyến cố định (Tự áp giá)...'})
+    ]);
+    FIXED_ROUTES.forEach(function(r, idx){
+      selR.appendChild(htm('option',{value:idx,txt:r.name + ' (Ghép ' + (r.ghep/1000) + 'k / Bao ' + (r.bao1/1000) + 'k)'}));
+    });
+    selR.onchange = function(){
+      var idx = parseInt(selR.value);
+      if(isNaN(idx)) return;
+      var r = FIXED_ROUTES[idx];
+      document.getElementById('ppick').value = r.pick;
+      var d1 = document.getElementById('pdrop') || document.querySelector('.drop-inp');
+      if(d1) d1.value = r.drop;
+    };
+    pCard.insertBefore(selR, pPick.parentNode);
+  }
+})();
+
+// Tự động áp dụng giá tuyến cố định khi lưu khách nếu trùng địa điểm
+var _prevAddPaxRoute = addPax;
+addPax = async function(){
+  var pkTxt = document.getElementById('ppick') ? document.getElementById('ppick').value.trim() : '';
+  var dpTxt = document.querySelector('.drop-inp') ? document.querySelector('.drop-inp').value.trim() : '';
+  var matched = matchFixedRoute(pkTxt, dpTxt);
+  var gCnt = document.getElementById('paxGroupCnt') ? (parseInt(document.getElementById('paxGroupCnt').value) || 1) : 1;
+  var gFee = document.getElementById('paxGroupFee') ? (parseFloat(document.getElementById('paxGroupFee').value) || 0) : 0;
+
+  await _prevAddPaxRoute();
+
+  if(matched && pax.length){
+    var lastP = pax[pax.length - 1];
+    var routeUnit = (lastP.mode === 'bao') ? matched.bao1 : matched.ghep;
+    lastP.customFare = (routeUnit * gCnt) + gFee;
+    setStore('tx_pax', pax);
+    renderPax();
+  }
+};
+var _prevRouteModal = openRouteTableModal;
+openRouteTableModal = function(){
+  _prevRouteModal();
+  var body = document.getElementById('exBody');
+  if(body && !document.getElementById('btnAddNewRoute')){
+    var btnNew = htm('button',{id:'btnAddNewRoute',cls:'btn btn-b',css:'width:100%;margin-bottom:10px;font-size:12px;padding:9px',txt:'+ Thêm tuyến cố định mới',clk:function(){
+      document.getElementById('extraModal').classList.remove('open');
+      document.getElementById('uiDlgT').textContent = '➕ Thêm Tuyến Cố Định Mới';
+      var m = document.getElementById('uiDlgM'); m.innerHTML = ''; m.style.textAlign = 'left'; m.style.fontSize = '11px';
+      m.appendChild(htm('b',{txt:'Tên tuyến (VD: Từ Sơn ➔ Hải Phòng):'}));
+      m.appendChild(htm('input',{id:'nrName',placeholder:'Từ Sơn ➔ ...',cls:'inp',css:'margin:2px 0 6px'}));
+      m.appendChild(htm('b',{txt:'Từ khóa nhận diện địa điểm (cách nhau dấu phẩy):'}));
+      m.appendChild(htm('input',{id:'nrKeys',placeholder:'hai phong, hải phòng',cls:'inp',css:'margin:2px 0 6px'}));
+      m.appendChild(htm('div',{css:'display:flex;gap:5px;margin-bottom:6px'},[
+        htm('input',{id:'nrGhep',type:'number',placeholder:'Giá ghép',cls:'inp'}),
+        htm('input',{id:'nrBao1',type:'number',placeholder:'Bao 1C',cls:'inp'}),
+        htm('input',{id:'nrBao2',type:'number',placeholder:'Bao 2C',cls:'inp'})
+      ]));
+      var b = document.getElementById('uiDlgB'); b.innerHTML = '';
+      b.appendChild(htm('button',{cls:'btn btn-o',txt:'Huỷ',clk:function(){document.getElementById('uiDlg').classList.remove('open');}}));
+      b.appendChild(htm('button',{cls:'btn btn-p',txt:'💾 Lưu tuyến',clk:function(){
+        var nm = document.getElementById('nrName').value.trim();
+        var ks = document.getElementById('nrKeys').value.split(',').map(function(s){return s.trim().toLowerCase();}).filter(Boolean);
+        var gh = parseFloat(document.getElementById('nrGhep').value)||0;
+        var b1 = parseFloat(document.getElementById('nrBao1').value)||0;
+        var b2 = parseFloat(document.getElementById('nrBao2').value)||Math.round(b1*1.5);
+        if(!nm || !gh || !b1) return alert('Vui lòng nhập Tên tuyến, Giá ghép và Giá bao 1 chiều!');
+        FIXED_ROUTES.push({id:'r_'+Date.now(), name:nm, keys:ks.length?ks:[nm.toLowerCase()], pick:'Từ Sơn, Bắc Ninh', drop:nm.split('➔').pop().trim(), km:100, ghep:gh, bao1:b1, bao2:b2});
+        setStore('tx_routes', FIXED_ROUTES);
+        document.getElementById('uiDlg').classList.remove('open');
+        openRouteTableModal();
+      }}));
+      document.getElementById('uiDlg').classList.add('open');
+    }});
+    body.insertBefore(btnNew, body.firstChild);
+  }
+};
 
 </script>
 </body>
