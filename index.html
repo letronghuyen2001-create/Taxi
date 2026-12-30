@@ -1859,6 +1859,180 @@ renderPax = function(){
   });
 };
 renderPax();
+openRouteTableModal = function(){
+  document.getElementById('exTitle').textContent = '📋 Bảng Giá Tuyến Cố Định';
+  var body = document.getElementById('exBody'); body.innerHTML = '';
+
+  // 1. Nút Thêm tuyến cố định mới ngay trên cùng
+  body.appendChild(htm('button',{cls:'btn btn-p',css:'width:100%;margin-bottom:10px;font-size:13px;padding:11px',txt:'+ Thêm tuyến cố định mới',clk:function(){
+    document.getElementById('extraModal').classList.remove('open');
+    document.getElementById('uiDlgT').textContent = '➕ Thêm Tuyến Cố Định Mới';
+    var m = document.getElementById('uiDlgM'); m.innerHTML = ''; m.style.textAlign = 'left'; m.style.fontSize = '11px';
+    m.appendChild(htm('b',{txt:'Tên tuyến (VD: Gia Bình ➔ Nội Bài):'}));
+    m.appendChild(htm('input',{id:'nrName',placeholder:'Điểm đón ➔ Điểm trả',cls:'inp',css:'margin:2px 0 6px'}));
+    m.appendChild(htm('b',{txt:'Từ khóa nhận diện (cách nhau dấu phẩy):'}));
+    m.appendChild(htm('input',{id:'nrKeys',placeholder:'gia binh, gia bình',cls:'inp',css:'margin:2px 0 6px'}));
+    m.appendChild(htm('div',{css:'display:flex;gap:5px;margin-bottom:6px'},[
+      htm('input',{id:'nrKm',type:'number',placeholder:'Số km',cls:'inp'}),
+      htm('input',{id:'nrGhep',type:'number',placeholder:'Giá ghép',cls:'inp'})
+    ]));
+    m.appendChild(htm('div',{css:'display:flex;gap:5px;margin-bottom:6px'},[
+      htm('input',{id:'nrBao1',type:'number',placeholder:'Bao 1 chiều',cls:'inp'}),
+      htm('input',{id:'nrBao2',type:'number',placeholder:'Bao 2 chiều',cls:'inp'})
+    ]));
+    var b = document.getElementById('uiDlgB'); b.innerHTML = '';
+    b.appendChild(htm('button',{cls:'btn btn-o',txt:'Huỷ',clk:function(){document.getElementById('uiDlg').classList.remove('open');}}));
+    b.appendChild(htm('button',{cls:'btn btn-p',txt:'💾 Lưu tuyến',clk:function(){
+      var nm = document.getElementById('nrName').value.trim();
+      var ks = document.getElementById('nrKeys').value.split(',').map(function(s){return s.trim().toLowerCase();}).filter(Boolean);
+      var km = parseFloat(document.getElementById('nrKm').value)||100;
+      var gh = parseFloat(document.getElementById('nrGhep').value)||0;
+      var b1 = parseFloat(document.getElementById('nrBao1').value)||0;
+      var b2 = parseFloat(document.getElementById('nrBao2').value)||Math.round(b1*1.5);
+      if(!nm || !gh || !b1) return alert('Vui lòng nhập Tên tuyến, Giá ghép và Giá bao 1 chiều!');
+      var pts = nm.split('➔');
+      FIXED_ROUTES.unshift({id:'r_'+Date.now(), name:nm, keys:ks.length?ks:[nm.toLowerCase()], pick:pts[0].trim(), drop:(pts[1]||pts[0]).trim(), km:km, ghep:gh, bao1:b1, bao2:b2});
+      setStore('tx_routes', FIXED_ROUTES);
+      document.getElementById('uiDlg').classList.remove('open');
+      openRouteTableModal();
+    }}));
+    document.getElementById('uiDlg').classList.add('open');
+  }}));
+
+  // 2. Danh sách các tuyến cố định (Sửa & Xóa)
+  FIXED_ROUTES.forEach(function(r, idx){
+    body.appendChild(htm('div',{css:'background:#f8fafc;border:1.5px solid #e2e8f0;border-radius:12px;padding:10px;margin-bottom:8px'},[
+      htm('div',{css:'display:flex;justify-content:space-between;align-items:center;margin-bottom:5px;gap:4px'},[
+        htm('b',{css:'font-size:13px;color:#0f172a',txt:r.name + ' (~' + r.km + 'km)'}),
+        htm('div',{css:'display:flex;gap:4px;white-space:nowrap'},[
+          htm('button',{cls:'btn btn-o',css:'padding:3px 7px;font-size:11px',txt:'✏️ Sửa',clk:function(){ editFixedRoute(idx); }}),
+          htm('button',{cls:'btn btn-d',css:'padding:3px 7px;font-size:11px',txt:'✕',clk:function(){
+            if(confirm('Xóa tuyến ' + r.name + '?')){ FIXED_ROUTES.splice(idx,1); setStore('tx_routes',FIXED_ROUTES); openRouteTableModal(); }
+          }})
+        ])
+      ]),
+      htm('div',{css:'display:grid;grid-template-columns:1fr 1fr 1fr;gap:4px;font-size:11px;text-align:center;background:#fff;padding:6px;border-radius:8px'},[
+        htm('div',{},[htm('div',{css:'color:#64748b',txt:'Xe ghép'}),htm('b',{css:'color:#0284c7',txt:(r.ghep/1000)+'k/ghế'})]),
+        htm('div',{},[htm('div',{css:'color:#64748b',txt:'Bao 1 chiều'}),htm('b',{css:'color:#00b14f',txt:(r.bao1/1000)+'k'})]),
+        htm('div',{},[htm('div',{css:'color:#64748b',txt:'Bao 2 chiều'}),htm('b',{css:'color:#d97706',txt:(r.bao2/1000)+'k'})])
+      ])
+    ]));
+  });
+
+  // 3. Khung Điều kiện & Phụ thu đón vùng xa (Gia Bình, Lương Tài...)
+  body.appendChild(htm('div',{css:'background:#fefce8;border:1px solid #fde047;border-radius:12px;padding:10px;margin:10px 0;font-size:11px;color:#713f12;line-height:1.6'},[
+    htm('b',{css:'display:block;margin-bottom:3px',txt:'📌 Điều kiện & Phụ thu đón xa Bắc Ninh:'}),
+    htm('div',{txt:'1. Vùng trung tâm (Từ Sơn, Tiên Du, TP. Bắc Ninh): Đón miễn phí theo giá bảng.'}),
+    htm('div',{txt:'2. Vùng xa (Gia Bình, Lương Tài, Quế Võ xa): Phụ thu +50k/ghế (ghép) hoặc +120k (bao xe).'}),
+    htm('div',{txt:'3. Xe ghép đã gồm xăng & BOT; Bao xe chưa gồm BOT cao tốc. Khứ hồi miễn phí 60p chờ đầu.'})
+  ]));
+
+  body.appendChild(htm('button',{cls:'btn btn-p',css:'width:100%;font-size:13px;padding:12px',txt:'📋 Copy Bảng Giá & Điều Kiện gửi Zalo',clk:function(){
+    var drvName = driverCfg.name ? ('Tài xế ' + driverCfg.name) : 'Xe Dịch Vụ';
+    var carInfo = (driverCfg.car || 'Xe đời mới') + (driverCfg.plate ? (' • BKS: ' + driverCfg.plate) : '');
+    var lines = ['🚖 BẢNG GIÁ XE DỊCH VỤ TUYẾN CỐ ĐỊNH', '🚘 ' + carInfo + ' (' + drvName + ')', '━━━━━━━━━━━━━━━━━━'];
+    FIXED_ROUTES.forEach(function(r){
+      lines.push('📍 ' + r.name + ':');
+      lines.push('   • Xe ghép: ' + (r.ghep/1000) + 'k/ghế | Bao 1C: ' + (r.bao1/1000) + 'k | 2C: ' + (r.bao2/1000) + 'k');
+    });
+    lines.push('━━━━━━━━━━━━━━━━━━');
+    lines.push('📌 ĐIỀU KIỆN & PHỤ THU ĐÓN XA:');
+    lines.push('• Từ Sơn, Tiên Du, TP. Bắc Ninh: Đón tận nơi miễn phí theo giá bảng.');
+    lines.push('• Gia Bình, Lương Tài, Quế Võ xa: Phụ thu +50k/ghế (ghép) hoặc +120k (bao xe).');
+    lines.push('• Xe ghép đã gồm xăng & BOT; Bao xe chưa gồm BOT cao tốc.');
+    lines.push('• Đi 2 chiều trong ngày: Miễn phí 60 phút chờ đầu, từ giờ thứ 2 tính 50k/giờ.');
+    if(navigator.clipboard) navigator.clipboard.writeText(lines.join('\n'));
+    appAlert('📋 Đã Copy Bảng Giá', 'Đã sao chép bảng giá tuyến kèm quy định phụ thu đón xa! Bạn dán gửi Zalo cho khách nhé.');
+  }}));
+
+  document.getElementById('extraModal').classList.add('open');
+};
+
+openRouteTableModal = function(){
+  document.getElementById('exTitle').textContent = '📋 Bảng Giá Tuyến Cố Định';
+  var body = document.getElementById('exBody'); body.innerHTML = '';
+
+  body.appendChild(htm('button',{cls:'btn btn-p',css:'width:100%;margin-bottom:10px;font-size:13px;padding:11px',txt:'+ Thêm tuyến cố định mới',clk:function(){
+    document.getElementById('extraModal').classList.remove('open');
+    document.getElementById('uiDlgT').textContent = '➕ Thêm Tuyến Cố Định Mới';
+    var m = document.getElementById('uiDlgM'); m.innerHTML = ''; m.style.textAlign = 'left'; m.style.fontSize = '11px';
+    m.appendChild(htm('b',{txt:'Tên tuyến (VD: Gia Bình ➔ Nội Bài):'}));
+    m.appendChild(htm('input',{id:'nrName',placeholder:'Điểm đón ➔ Điểm trả',cls:'inp',css:'margin:2px 0 6px'}));
+    m.appendChild(htm('b',{txt:'Từ khóa nhận diện (cách nhau dấu phẩy):'}));
+    m.appendChild(htm('input',{id:'nrKeys',placeholder:'gia binh, gia bình',cls:'inp',css:'margin:2px 0 6px'}));
+    m.appendChild(htm('div',{css:'display:flex;gap:5px;margin-bottom:6px'},[
+      htm('input',{id:'nrKm',type:'number',placeholder:'Số km',cls:'inp'}),
+      htm('input',{id:'nrGhep',type:'number',placeholder:'Giá ghép',cls:'inp'})
+    ]));
+    m.appendChild(htm('div',{css:'display:flex;gap:5px;margin-bottom:6px'},[
+      htm('input',{id:'nrBao1',type:'number',placeholder:'Bao 1 chiều',cls:'inp'}),
+      htm('input',{id:'nrBao2',type:'number',placeholder:'Bao 2 chiều',cls:'inp'})
+    ]));
+    var b = document.getElementById('uiDlgB'); b.innerHTML = '';
+    b.appendChild(htm('button',{cls:'btn btn-o',txt:'Huỷ',clk:function(){document.getElementById('uiDlg').classList.remove('open');}}));
+    b.appendChild(htm('button',{cls:'btn btn-p',txt:'💾 Lưu tuyến',clk:function(){
+      var nm = document.getElementById('nrName').value.trim();
+      var ks = document.getElementById('nrKeys').value.split(',').map(function(s){return s.trim().toLowerCase();}).filter(Boolean);
+      var km = parseFloat(document.getElementById('nrKm').value)||100;
+      var gh = parseFloat(document.getElementById('nrGhep').value)||0;
+      var b1 = parseFloat(document.getElementById('nrBao1').value)||0;
+      var b2 = parseFloat(document.getElementById('nrBao2').value)||Math.round(b1*1.5);
+      if(!nm || !gh || !b1) return alert('Vui lòng nhập Tên tuyến, Giá ghép và Giá bao 1 chiều!');
+      var pts = nm.split('➔');
+      FIXED_ROUTES.unshift({id:'r_'+Date.now(), name:nm, keys:ks.length?ks:[nm.toLowerCase()], pick:pts[0].trim(), drop:(pts[1]||pts[0]).trim(), km:km, ghep:gh, bao1:b1, bao2:b2});
+      setStore('tx_routes', FIXED_ROUTES);
+      document.getElementById('uiDlg').classList.remove('open');
+      openRouteTableModal();
+    }}));
+    document.getElementById('uiDlg').classList.add('open');
+  }}));
+
+  FIXED_ROUTES.forEach(function(r, idx){
+    body.appendChild(htm('div',{css:'background:#f8fafc;border:1.5px solid #e2e8f0;border-radius:12px;padding:10px;margin-bottom:8px'},[
+      htm('div',{css:'display:flex;justify-content:space-between;align-items:center;margin-bottom:5px;gap:4px'},[
+        htm('b',{css:'font-size:13px;color:#0f172a',txt:r.name + ' (~' + r.km + 'km)'}),
+        htm('div',{css:'display:flex;gap:4px;white-space:nowrap'},[
+          htm('button',{cls:'btn btn-o',css:'padding:3px 7px;font-size:11px',txt:'✏️ Sửa',clk:function(){ editFixedRoute(idx); }}),
+          htm('button',{cls:'btn btn-d',css:'padding:3px 7px;font-size:11px',txt:'✕',clk:function(){
+            if(confirm('Xóa tuyến ' + r.name + '?')){ FIXED_ROUTES.splice(idx,1); setStore('tx_routes',FIXED_ROUTES); openRouteTableModal(); }
+          }})
+        ])
+      ]),
+      htm('div',{css:'display:grid;grid-template-columns:1fr 1fr 1fr;gap:4px;font-size:11px;text-align:center;background:#fff;padding:6px;border-radius:8px'},[
+        htm('div',{},[htm('div',{css:'color:#64748b',txt:'Xe ghép'}),htm('b',{css:'color:#0284c7',txt:(r.ghep/1000)+'k/ghế'})]),
+        htm('div',{},[htm('div',{css:'color:#64748b',txt:'Bao 1 chiều'}),htm('b',{css:'color:#00b14f',txt:(r.bao1/1000)+'k'})]),
+        htm('div',{},[htm('div',{css:'color:#64748b',txt:'Bao 2 chiều'}),htm('b',{css:'color:#d97706',txt:(r.bao2/1000)+'k'})])
+      ])
+    ]));
+  });
+
+  body.appendChild(htm('div',{css:'background:#fefce8;border:1px solid #fde047;border-radius:12px;padding:10px;margin:10px 0;font-size:11px;color:#713f12;line-height:1.6'},[
+    htm('b',{css:'display:block;margin-bottom:3px',txt:'📌 Điều kiện & Phụ thu đón xa Bắc Ninh:'}),
+    htm('div',{txt:'1. Vùng trung tâm (Từ Sơn, Tiên Du, TP. Bắc Ninh): Đón miễn phí theo giá bảng.'}),
+    htm('div',{txt:'2. Vùng xa (Gia Bình, Lương Tài, Quế Võ xa): Phụ thu +50k/ghế (ghép) hoặc +120k (bao xe).'}),
+    htm('div',{txt:'3. Xe ghép đã gồm xăng & BOT; Bao xe chưa gồm BOT cao tốc. Khứ hồi miễn phí 60p chờ đầu.'})
+  ]));
+
+  body.appendChild(htm('button',{cls:'btn btn-p',css:'width:100%;font-size:13px;padding:12px',txt:'📋 Copy Bảng Giá & Điều Kiện gửi Zalo',clk:function(){
+    var drvName = driverCfg.name ? ('Tài xế ' + driverCfg.name) : 'Xe Dịch Vụ';
+    var carInfo = (driverCfg.car || 'Xe đời mới') + (driverCfg.plate ? (' • BKS: ' + driverCfg.plate) : '');
+    var lines = ['🚖 BẢNG GIÁ XE DỊCH VỤ TUYẾN CỐ ĐỊNH', '🚘 ' + carInfo + ' (' + drvName + ')', '━━━━━━━━━━━━━━━━━━'];
+    FIXED_ROUTES.forEach(function(r){
+      lines.push('📍 ' + r.name + ':');
+      lines.push('   • Xe ghép: ' + (r.ghep/1000) + 'k/ghế | Bao 1C: ' + (r.bao1/1000) + 'k | 2C: ' + (r.bao2/1000) + 'k');
+    });
+    lines.push('━━━━━━━━━━━━━━━━━━');
+    lines.push('📌 ĐIỀU KIỆN & PHỤ THU ĐÓN XA:');
+    lines.push('• Từ Sơn, Tiên Du, TP. Bắc Ninh: Đón tận nơi miễn phí theo giá bảng.');
+    lines.push('• Gia Bình, Lương Tài, Quế Võ xa: Phụ thu +50k/ghế (ghép) hoặc +120k (bao xe).');
+    lines.push('• Xe ghép đã gồm xăng & BOT; Bao xe chưa gồm BOT cao tốc.');
+    lines.push('• Đi 2 chiều trong ngày: Miễn phí 60 phút chờ đầu, từ giờ thứ 2 tính 50k/giờ.');
+    if(navigator.clipboard) navigator.clipboard.writeText(lines.join('\n'));
+    appAlert('📋 Đã Copy Bảng Giá', 'Đã sao chép bảng giá tuyến kèm quy định phụ thu đón xa! Bạn dán gửi Zalo cho khách nhé.');
+  }}));
+
+  document.getElementById('extraModal').classList.add('open');
+};
 
 </script>
 </body>
