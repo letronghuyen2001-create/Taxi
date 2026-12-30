@@ -1737,6 +1737,128 @@ openRouteTableModal = function(){
     body.insertBefore(btnNew, body.firstChild);
   }
 };
+// 1. Neo tọa độ miền Bắc chuẩn xác & giới hạn chờ mạng 2.5s để không bao giờ đơ máy
+async function fastGeo(q){
+  if(!q) return null;
+  var cZ = parseZaloCoord(q); if(cZ) return cZ;
+  var low = q.toLowerCase();
+  if(low.indexOf('đền đô')!==-1 || low.indexOf('den do')!==-1 || low.indexOf('từ sơn')!==-1 || low.indexOf('tu son')!==-1) return [21.1072, 105.9565];
+  if(low.indexOf('thành minh')!==-1 || low.indexOf('thanh minh')!==-1 || low.indexOf('thành vinh')!==-1 || low.indexOf('thạch thành')!==-1) return [20.1685, 105.6245];
+
+  var mr = matchFixedRoute('', q);
+  if(mr && mr.km){
+    var mPick = matchFixedRoute(q, '');
+    if(!mPick) return [20.1685, 105.6245];
+  }
+
+  try{
+    var ctrl = new AbortController();
+    var tmr = setTimeout(function(){ ctrl.abort(); }, 2500);
+    var u = 'https://' + 'nominatim.openstreetmap' + '.org/search?format=json&limit=1&countrycodes=vn&viewbox=104.5,22.5,107.0,19.5&q=' + encodeURIComponent(q + ', Việt Nam');
+    var r = await fetch(u, {signal:ctrl.signal});
+    clearTimeout(tmr);
+    var j = await r.json();
+    if(j && j[0]) return [parseFloat(j[0].lat), parseFloat(j[0].lon)];
+  }catch(e){}
+  return null;
+}
+
+// 2. Viết lại duy nhất 1 hàm addPax siêu nhanh, không chồng chéo, đếm chuẩn số ghế nhóm
+window.addPax = async function(){
+  var btn = document.querySelector('#tabPax button.btn-p');
+  if(btn && btn.dataset.busy === '1') return;
+
+  var name = document.getElementById('pname').value.trim();
+  var phone = document.getElementById('pphone').value.trim().replace(/\s+/g,'');
+  var pInp = document.getElementById('ppick');
+  var dInps = Array.from(document.querySelectorAll('.drop-inp'));
+  var pickTxt = pInp.value.trim();
+  var dropNames = dInps.map(function(el){ return el.value.trim(); }).filter(Boolean);
+  var dropTxt = dropNames.join(' ➔ ');
+  var pickTime = document.getElementById('ptime').value;
+
+  if(!name) return appAlert('Thiếu thông tin', 'Vui lòng nhập Tên khách!');
+  if(!phone || phone.length < 9) return appAlert('📞 Thiếu SĐT', 'Vui lòng nhập đầy đủ số điện thoại khách!');
+  if(!pickTxt || !dropTxt) return appAlert('Thiếu địa điểm', 'Vui lòng nhập cả Điểm ĐÓN và Điểm TRẢ!');
+
+  if(btn){ btn.dataset.busy = '1'; btn.textContent = '⏳ Đang lưu...'; }
+  try{
+    var gCnt = document.getElementById('paxGroupCnt') ? (parseInt(document.getElementById('paxGroupCnt').value) || 1) : 1;
+    var gFee = document.getElementById('paxGroupFee') ? (parseFloat(document.getElementById('paxGroupFee').value) || 0) : 0;
+    var pCode = document.getElementById('paxPromoInp') ? document.getElementById('paxPromoInp').value.trim().toUpperCase() : '';
+    var foundP = promos.find(function(x){ return x.code === pCode; });
+
+    var matched = matchFixedRoute(pickTxt, dropTxt);
+    var pickC = pInp.dataset.c ? JSON.parse(pInp.dataset.c) : await fastGeo(pickTxt);
+    var lastD = dInps.slice().reverse().find(function(el){ return el.value.trim(); }) || dInps[0];
+    var dropC = lastD.dataset.c ? JSON.parse(lastD.dataset.c) : await fastGeo(lastD.value.trim());
+
+    var kmVal = matched ? matched.km : 0;
+    var bots = [];
+    if(!matched && pickC && dropC){
+      var rt = await routeKm(pickC, dropC);
+      kmVal = rt.km; bots = rt.bots;
+    }else if(matched && matched.km > 35){
+      bots = [{n:'BOT Cầu Phù Đổng (QL1A)', f:35000}];
+    }
+
+    var botFee = bots.reduce(function(s,b){ return s + b.f; }, 0);
+    var unitBase = matched
+      ? (tripMode === 'bao' ? matched.bao1 : matched.ghep)
+      : (tripMode === 'ghep' ? calcShareFare(kmVal) : (calcFare(kmVal) + botFee));
+
+    var ex = savedCustomers.find(function(x){ return (phone && x.phone===phone) || (name && x.name===name); });
+    var tr = getTier(ex ? ex.trips : 0);
+    var rawVip = tripMode === 'ghep' ? tr.ghep : tr.bao;
+    var maxHalf = Math.floor((unitBase * 0.5) / 1000) * 1000;
+    var vipDisc = Math.min(rawVip, maxHalf);
+    var promoDisc = (foundP && (!foundP.min || unitBase >= foundP.min)) ? Math.min(foundP.val, maxHalf) : 0;
+    var bestDisc = Math.max(vipDisc, promoDisc);
+
+    var finalUnit = Math.max(0, unitBase - bestDisc);
+    var totalFare = (finalUnit * gCnt) + gFee;
+    var dispName = gCnt > 1 ? (name + ' (Nhóm ' + gCnt + ' người)') : name;
+
+    pax.push({id:Date.now(), mode:tripMode, seats:gCnt, name:dispName, phone:phone, pickTxt:pickTxt, pickC:pickC, pickTime:pickTime, dropTxt:dropTxt, dropC:dropC, km:kmVal, bots:bots, customFare:totalFare, picked:false, done:false});
+    setStore('tx_pax', pax);
+
+    savedCustomers = savedCustomers.filter(function(x){ return x.phone!==phone && x.name!==name; });
+    savedCustomers.unshift({name:name, phone:phone, trips:ex?(ex.trips||0):0, pickTxt:pickTxt, pickC:pickC, dropTxt:dropNames[0]||dropTxt, dropC:dropC});
+    setStore('tx_custs', savedCustomers);
+
+    if(pickC){ savedPlaces = savedPlaces.filter(function(x){ return x.txt!==pickTxt; }); savedPlaces.unshift({txt:pickTxt, coord:pickC}); }
+    if(dropC){ savedPlaces = savedPlaces.filter(function(x){ return x.txt!==dropNames[0]; }); savedPlaces.unshift({txt:dropNames[0], coord:dropC}); }
+    if(savedPlaces.length > 8) savedPlaces.length = 8;
+    setStore('tx_places', savedPlaces);
+
+    document.getElementById('pname').value = '';
+    document.getElementById('pphone').value = '';
+    pInp.value = ''; delete pInp.dataset.c;
+    document.getElementById('ptime').value = '';
+    document.getElementById('dropsWrap').innerHTML = ''; dropCnt = 0; addDropField();
+    if(document.getElementById('paxGroupCnt')) document.getElementById('paxGroupCnt').value = '1';
+    if(document.getElementById('paxGroupFee')) document.getElementById('paxGroupFee').value = '';
+    if(document.getElementById('paxPromoInp')) document.getElementById('paxPromoInp').value = '';
+
+    playTing('ok');
+    renderPax(); syncHome();
+  }finally{
+    if(btn){ btn.dataset.busy = '0'; btn.textContent = '+ LƯU VÀO LỘ TRÌNH'; }
+  }
+};
+
+// 3. Đếm đúng tổng số ghế (seats) cho cả nhóm xe ghép
+var _baseRenderPaxSeats = renderPax;
+renderPax = function(){
+  _baseRenderPaxSeats();
+  var actGhep = pax.filter(function(p){ return !p.done && (p.mode||'ghep')==='ghep'; });
+  var totalSeats = actGhep.reduce(function(s,p){ return s + (p.seats || 1); }, 0);
+  document.querySelectorAll('#plist button, #plist b').forEach(function(el){
+    if(el.textContent.indexOf('Xe ghép (') !== -1) el.textContent = '👥 Xe ghép (' + totalSeats + '/4)';
+    if(el.textContent.indexOf('Tổng thu (') !== -1) el.textContent = '📊 Tổng thu (' + totalSeats + '/4 ghế):';
+  });
+};
+renderPax();
 
 </script>
 </body>
