@@ -852,6 +852,20 @@ window.alert = function(msg) {
   else if (msg.includes("địa danh")) title = "🗺️ Bản Đồ";
   appAlert(title, msg);
 };
+function openQuoteModal(){
+  document.getElementById('exTitle').textContent='🧮 Báo giá nhanh trọn gói';
+  document.getElementById('exBody').innerHTML=`<div class="card"><div class="fg"><label>Số km dự kiến (1 chiều)</label><input id="qkm" type="number" placeholder="Ví dụ: 100" oninput="calcQ()"></div><div class="r2"><div class="fg"><label>Chiều đi</label><select id="qtype" onchange="calcQ()"><option value="1">1 Chiều</option><option value="2">Khứ hồi</option></select></div><div class="fg"><label>Giảm chiều về (%)</label><input id="qdisc" type="number" value="50" oninput="calcQ()"></div></div><div class="r2"><div class="fg"><label>Phí trạm BOT (VNĐ)</label><input id="qbot" type="number" value="0" oninput="calcQ()"></div><div class="fg"><label>Số giờ chờ (giờ)</label><input id="qwait" type="number" value="0" step="0.5" placeholder="Ví dụ: 4" oninput="calcQ()"></div></div><div style="background:#f0fdf4;padding:12px;border-radius:12px;text-align:center"><p style="font-size:11px;color:var(--m)">GIÁ BÁO KHÁCH TRỌN GÓI</p><h2 id="qres" style="color:var(--p);font-size:26px">0đ</h2><p id="qsub" style="font-size:11px;color:var(--m);margin-top:4px"></p></div></div>`;
+  document.getElementById('extraModal').classList.add('open');
+}
+function calcQ(){
+  const km=parseFloat(document.getElementById('qkm').value)||0,t=parseInt(document.getElementById('qtype').value),d=parseFloat(document.getElementById('qdisc').value)||0,b=parseFloat(document.getElementById('qbot').value)||0,wh=parseFloat(document.getElementById('qwait').value)||0;
+  if(km<=0){document.getElementById('qres').textContent='0đ';document.getElementById('qsub').textContent='';return;}
+  let w=calcFare(km),tot=t===2?w+w*(1-d/100):w;
+  let wFee=wh*60*cfg.wait;
+  let final=Math.round((tot+b+wFee)/1000)*1000;
+  document.getElementById('qres').textContent=`${final.toLocaleString('vi-VN')}đ`;
+  document.getElementById('qsub').textContent=wh>0?`(Đã gồm ${wFee.toLocaleString('vi-VN')}đ phí chờ ${wh} giờ)`:'';
+}
 </script>
 <div id="dropModal" class="modal" style="justify-content:flex-end;background:rgba(0,0,0,.6)">
   <div style="background:#fff;border-top-left-radius:24px;border-top-right-radius:24px;padding:18px 16px 24px">
