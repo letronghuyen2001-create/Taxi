@@ -846,6 +846,12 @@ function addExp(){
   hist.unshift({id:Date.now(),t:'exp',time:new Date().toLocaleTimeString('vi-VN',{hour:'2-digit',minute:'2-digit'})+' '+new Date().toLocaleDateString('vi-VN'),desc:type,amt});
   localStorage.setItem('tx_hist',JSON.stringify(hist));document.getElementById('eamt').value='';renderHist();
 }
+window.alert = function(msg) {
+  let title = "🚖 TAXI PRO VN";
+  if (msg.includes("điểm đón")) title = "📍 Lộ Trình Đón / Trả";
+  else if (msg.includes("địa danh")) title = "🗺️ Bản Đồ";
+  appAlert(title, msg);
+};
 </script>
 <div id="dropModal" class="modal" style="justify-content:flex-end;background:rgba(0,0,0,.6)">
   <div style="background:#fff;border-top-left-radius:24px;border-top-right-radius:24px;padding:18px 16px 24px">
