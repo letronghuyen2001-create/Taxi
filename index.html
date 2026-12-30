@@ -1336,6 +1336,211 @@ renderPax = function(){
 };
 initSmartBookingUI();
 updateFloatingCallBtn();
+// === TRỌN BỘ THANH TOÁN: TIỀN MẶT (THỐI LẠI) + VIETQR CHUYỂN KHOẢN + GHI NỢ ===
+let payMethod = 'cash'; // 'cash' | 'qr' | 'debt'
+let bankCfg = JSON.parse(localStorage.getItem('tx_bank') || '{"bank":"MB","acc":"","name":""}');
+
+(()=>{
+  const slTrack = document.getElementById('slTrack');
+  if(slTrack && !document.getElementById('paySuiteBox')){
+    const box = document.createElement('div');
+    box.id = 'paySuiteBox';
+    box.style.cssText = 'margin-bottom:14px';
+    box.innerHTML = `
+      <div style="display:flex;gap:6px;margin-bottom:10px">
+        <button type="button" id="pmCash" onclick="setPayMethod('cash')" style="flex:1;padding:8px 4px;border-radius:10px;border:1.5px solid #00b14f;background:#00b14f;color:#fff;font-size:12px;font-weight:700;cursor:pointer">💵 Tiền mặt</button>
+        <button type="button" id="pmQr" onclick="setPayMethod('qr')" style="flex:1;padding:8px 4px;border-radius:10px;border:1.5px solid #cbd5e1;background:#fff;color:#475569;font-size:12px;font-weight:700;cursor:pointer">🏦 Mã QR</button>
+        <button type="button" id="pmDebt" onclick="setPayMethod('debt')" style="flex:1;padding:8px 4px;border-radius:10px;border:1.5px solid #cbd5e1;background:#fff;color:#475569;font-size:12px;font-weight:700;cursor:pointer">📝 Ghi nợ</button>
+      </div>
+
+      <!-- Khung Tiền mặt & Thối lại -->
+      <div id="cashCalcBox" style="background:#f8fafc;border:1px solid #cbd5e1;border-radius:14px;padding:10px 12px">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px">
+          <span style="font-size:12px;font-weight:700;color:#334155">💵 Tiền khách đưa:</span>
+          <div style="display:flex;align-items:center;background:#fff;border:1.5px solid #94a3b8;border-radius:10px;padding:4px 8px">
+            <input id="dmGiven" type="text" inputmode="numeric" placeholder="0" oninput="calcCashChange()" style="border:none;outline:none;width:115px;text-align:right;font-size:17px;font-weight:800;color:#0f172a">
+            <span style="font-size:13px;font-weight:700;color:#64748b;margin-left:4px">đ</span>
+          </div>
+        </div>
+        <div style="display:flex;gap:6px;margin-bottom:8px">
+          <button type="button" onclick="setQuickCash(500000)" style="flex:1;padding:5px;border:1px solid #cbd5e1;background:#fff;border-radius:8px;font-size:11px;font-weight:700;color:#334155;cursor:pointer">500.000</button>
+          <button type="button" onclick="setQuickCash(1000000)" style="flex:1;padding:5px;border:1px solid #cbd5e1;background:#fff;border-radius:8px;font-size:11px;font-weight:700;color:#334155;cursor:pointer">1.000.000</button>
+          <button type="button" onclick="setQuickCash('exact')" style="flex:1;padding:5px;border:1px solid #cbd5e1;background:#e0f2fe;border-radius:8px;font-size:11px;font-weight:700;color:#0284c7;cursor:pointer">Trả đủ</button>
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;padding-top:6px;border-top:1px dashed #cbd5e1">
+          <span id="dmChangeLbl" style="font-size:12px;font-weight:700;color:#475569">🔄 Tiền thối lại:</span>
+          <b id="dmChangeVal" style="font-size:20px;font-weight:800;color:#64748b">0 đ</b>
+        </div>
+      </div>
+
+      <!-- Khung Mã VietQR -->
+      <div id="qrPayBox" style="display:none;background:#f0f9ff;border:1px solid #bae6fd;border-radius:14px;padding:10px;text-align:center">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+          <span id="qrBankInfo" style="font-size:11px;font-weight:700;color:#0369a1"></span>
+          <button type="button" onclick="openBankSetup()" style="border:none;background:#0284c7;color:#fff;padding:4px 8px;border-radius:6px;font-size:11px;font-weight:700;cursor:pointer">⚙️ Cài STK</button>
+        </div>
+        <div id="qrImgWrap"></div>
+      </div>
+
+      <!-- Khung Ghi nợ -->
+      <div id="debtPayBox" style="display:none;background:#fef2f2;border:1px solid #fecaca;border-radius:14px;padding:10px;text-align:center">
+        <p style="font-size:12px;font-weight:700;color:#dc2626">⚠️ Chuyến này sẽ lưu vào sổ với trạng thái KHÁCH NỢ</p>
+      </div>
+    `;
+    slTrack.parentNode.insertBefore(box, slTrack);
+  }
+})();
+
+function setPayMethod(m){
+  payMethod = m;
+  const styles = {
+    cash: {id:'pmCash', col:'#00b14f', box:'cashCalcBox'},
+    qr:   {id:'pmQr',   col:'#0284c7', box:'qrPayBox'},
+    debt: {id:'pmDebt', col:'#dc2626', box:'debtPayBox'}
+  };
+  Object.keys(styles).forEach(k => {
+    const btn = document.getElementById(styles[k].id);
+    const box = document.getElementById(styles[k].box);
+    if(btn){
+      btn.style.background = (k===m) ? styles[k].col : '#fff';
+      btn.style.color = (k===m) ? '#fff' : '#475569';
+      btn.style.borderColor = (k===m) ? styles[k].col : '#cbd5e1';
+    }
+    if(box) box.style.display = (k===m) ? 'block' : 'none';
+  });
+  if(m === 'qr') renderVietQR();
+}
+
+function renderVietQR(){
+  const infoEl = document.getElementById('qrBankInfo');
+  const wrap = document.getElementById('qrImgWrap');
+  if(!bankCfg.acc){
+    infoEl.textContent = 'Chưa có số tài khoản nhận tiền';
+    wrap.innerHTML = `<p style="font-size:12px;color:#475569;padding:10px 0">Bấm nút <b>⚙️ Cài STK</b> góc phải để nhập 1 lần Ngân hàng & Số tài khoản của bạn.</p>`;
+    return;
+  }
+  const amt = parseFloat(document.getElementById('dmAmt').value.replace(/\D/g,'')) || 0;
+  const custName = document.getElementById('dmName').textContent || 'Khach taxi';
+  const addInfo = encodeURIComponent(`Cuoc xe ${custName}`);
+  const accName = encodeURIComponent(bankCfg.name || '');
+  const qrUrl = `https://vietqr.io{bankCfg.bank}-${bankCfg.acc}-compact2.png?amount=${amt}&addInfo=${addInfo}&accountName=${accName}`;
+  infoEl.textContent = `🏦 ${bankCfg.bank} • ${bankCfg.acc}`;
+  wrap.innerHTML = `<img src="${qrUrl}" alt="VietQR" style="width:170px;height:170px;border-radius:10px;background:#fff;padding:4px;border:1px solid #e2e8f0"><p style="font-size:11px;color:#0369a1;margin-top:4px;font-weight:600">Quét mã tự điền sẵn ${amt.toLocaleString('vi-VN')} đ</p>`;
+}
+
+function openBankSetup(){
+  document.getElementById('uiDlgT').textContent = '🏦 Cài Đặt Tài Khoản Nhận QR';
+  document.getElementById('uiDlgM').innerHTML = `
+    <div style="text-align:left;font-size:12px">
+      <label style="font-weight:700">Ngân hàng:</label>
+      <select id="bkCode" style="width:100%;padding:8px;border:1.5px solid #cbd5e1;border-radius:8px;margin:4px 0 8px;font-weight:700">
+        <option value="MB" ${bankCfg.bank==='MB'?'selected':''}>MB Bank (Quân Đội)</option>
+        <option value="VCB" ${bankCfg.bank==='VCB'?'selected':''}>Vietcombank</option>
+        <option value="TCB" ${bankCfg.bank==='TCB'?'selected':''}>Techcombank</option>
+        <option value="BIDV" ${bankCfg.bank==='BIDV'?'selected':''}>BIDV</option>
+        <option value="ICB" ${bankCfg.bank==='ICB'?'selected':''}>VietinBank</option>
+        <option value="ACB" ${bankCfg.bank==='ACB'?'selected':''}>ACB</option>
+        <option value="VPB" ${bankCfg.bank==='VPB'?'selected':''}>VPBank</option>
+        <option value="TPB" ${bankCfg.bank==='TPB'?'selected':''}>TPBank</option>
+        <option value="VBA" ${bankCfg.bank==='VBA'?'selected':''}>Agribank</option>
+      </select>
+      <label style="font-weight:700">Số tài khoản:</label>
+      <input id="bkAcc" type="text" value="${bankCfg.acc}" placeholder="Nhập số tài khoản..." style="width:100%;padding:8px;border:1.5px solid #cbd5e1;border-radius:8px;margin:4px 0 8px;font-weight:700">
+      <label style="font-weight:700">Tên chủ tài khoản (Không dấu):</label>
+      <input id="bkName" type="text" value="${bankCfg.name}" placeholder="VD: LE TRONG HUYEN" style="width:100%;padding:8px;border:1.5px solid #cbd5e1;border-radius:8px;margin-top:4px;font-weight:700">
+    </div>`;
+  document.getElementById('uiDlgB').innerHTML = `<button class="btn btn-o" style="padding:8px 14px" onclick="document.getElementById('uiDlg').classList.remove('open')">Huỷ</button><button id="bkSaveBtn" class="btn btn-s" style="padding:8px 18px">Lưu STK</button>`;
+  document.getElementById('bkSaveBtn').onclick = () => {
+    bankCfg = {
+      bank: document.getElementById('bkCode').value,
+      acc: document.getElementById('bkAcc').value.trim(),
+      name: document.getElementById('bkName').value.trim().toUpperCase()
+    };
+    localStorage.setItem('tx_bank', JSON.stringify(bankCfg));
+    document.getElementById('uiDlg').classList.remove('open');
+    renderVietQR();
+  };
+  document.getElementById('uiDlg').classList.add('open');
+}
+
+function setQuickCash(val){
+  const amt = parseFloat(document.getElementById('dmAmt').value.replace(/\D/g,'')) || 0;
+  const givenInp = document.getElementById('dmGiven');
+  if(!givenInp) return;
+  const target = val === 'exact' ? amt : val;
+  givenInp.value = target ? Number(target).toLocaleString('vi-VN') : '';
+  calcCashChange();
+}
+
+function calcCashChange(){
+  const amt = parseFloat(document.getElementById('dmAmt').value.replace(/\D/g,'')) || 0;
+  const givenInp = document.getElementById('dmGiven');
+  const rawGiven = givenInp.value.replace(/\D/g,'');
+  givenInp.value = rawGiven ? Number(rawGiven).toLocaleString('vi-VN') : '';
+  const given = Number(rawGiven) || 0;
+
+  const lbl = document.getElementById('dmChangeLbl');
+  const valEl = document.getElementById('dmChangeVal');
+  if(!rawGiven){
+    lbl.textContent = '🔄 Tiền thối lại:';
+    valEl.textContent = '0 đ';
+    valEl.style.color = '#64748b';
+    return;
+  }
+  const diff = given - amt;
+  if(diff >= 0){
+    lbl.textContent = '🔄 Tiền thối lại:';
+    valEl.textContent = `${diff.toLocaleString('vi-VN')} đ`;
+    valEl.style.color = '#00b14f';
+  } else {
+    lbl.textContent = '⚠️ Khách đưa thiếu:';
+    valEl.textContent = `${Math.abs(diff).toLocaleString('vi-VN')} đ`;
+    valEl.style.color = '#dc2626';
+  }
+}
+
+const _origFmtDmAmt = fmtDmAmt;
+fmtDmAmt = function(inp){
+  _origFmtDmAmt(inp);
+  if(document.getElementById('dmGiven')) calcCashChange();
+  if(payMethod === 'qr') renderVietQR();
+};
+
+const _cashOpenDrop = openDropModal;
+openDropModal = function(id, di){
+  _cashOpenDrop(id, di);
+  setPayMethod('cash');
+  const g = document.getElementById('dmGiven');
+  if(g){ g.value = ''; calcCashChange(); }
+};
+
+const _origRenderHist = renderHist;
+renderHist = function(){
+  if(hist.length > 0 && !hist[0]._tagged && hist[0].t === 'in' && hist[0].desc.startsWith('Khách ')){
+    const tag = payMethod === 'qr' ? ' [Chuyển khoản]' : (payMethod === 'debt' ? ' [⚠️ Khách nợ]' : ' [Tiền mặt]');
+    hist[0].desc += tag;
+    hist[0]._tagged = true;
+    localStorage.setItem('tx_hist', JSON.stringify(hist));
+  }
+  _origRenderHist();
+};
+function renderVietQR(){
+  const infoEl = document.getElementById('qrBankInfo');
+  const wrap = document.getElementById('qrImgWrap');
+  if(!bankCfg.acc){
+    infoEl.textContent = 'Chưa có số tài khoản nhận tiền';
+    wrap.innerHTML = `<p style="font-size:12px;color:#475569;padding:10px 0">Bấm nút <b>⚙️ Cài STK</b> góc phải để nhập 1 lần Ngân hàng & Số tài khoản của bạn.</p>`;
+    return;
+  }
+  const amt = parseFloat(document.getElementById('dmAmt').value.replace(/\D/g,'')) || 0;
+  const custName = document.getElementById('dmName').textContent || 'Khach taxi';
+  const addInfo = encodeURIComponent(`Cuoc xe ${custName}`);
+  const accName = encodeURIComponent(bankCfg.name || '');
+  const baseQr = 'https://img.' + 'vietqr.' + 'io/image/';
+  const qrUrl = `${baseQr}${bankCfg.bank}-${bankCfg.acc}-compact2.png?amount=${amt}&addInfo=${addInfo}&accountName=${accName}`;
+  infoEl.textContent = `🏦 ${bankCfg.bank} • ${bankCfg.acc}`;
+  wrap.innerHTML = `<img src="${qrUrl}" alt="VietQR" style="width:180px;height:180px;border-radius:10px;background:#fff;padding:4px;border:1px solid #e2e8f0"><p style="font-size:11px;color:#0369a1;margin-top:4px;font-weight:600">Quét mã tự điền sẵn ${amt.toLocaleString('vi-VN')} đ</p>`;
+}
 </script>
 <div id="dropModal" class="modal" style="justify-content:flex-end;background:rgba(0,0,0,.6)">
   <div style="background:#fff;border-top-left-radius:24px;border-top-right-radius:24px;padding:18px 16px 24px">
