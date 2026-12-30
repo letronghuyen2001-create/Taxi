@@ -1541,6 +1541,15 @@ function renderVietQR(){
   infoEl.textContent = `🏦 ${bankCfg.bank} • ${bankCfg.acc}`;
   wrap.innerHTML = `<img src="${qrUrl}" alt="VietQR" style="width:180px;height:180px;border-radius:10px;background:#fff;padding:4px;border:1px solid #e2e8f0"><p style="font-size:11px;color:#0369a1;margin-top:4px;font-weight:600">Quét mã tự điền sẵn ${amt.toLocaleString('vi-VN')} đ</p>`;
 }
+// Ghi đè markPick để bấm Đã đón khách nhảy sang Đã trả khách ngay lập tức (không chờ mạng)
+function markPick(id){
+  const p = pax.find(x => x.id === id);
+  if(!p) return;
+  p.picked = true;
+  localStorage.setItem('tx_pax', JSON.stringify(pax));
+  renderPax(); // Cập nhật giao diện sang nút "Đã trả khách" ngay lập tức
+  recalcAll(); // Âm thầm tính lại quãng đường & sắp xếp ở nền
+}
 </script>
 <div id="dropModal" class="modal" style="justify-content:flex-end;background:rgba(0,0,0,.6)">
   <div style="background:#fff;border-top-left-radius:24px;border-top-right-radius:24px;padding:18px 16px 24px">
