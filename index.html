@@ -1550,6 +1550,40 @@ function markPick(id){
   renderPax(); // Cập nhật giao diện sang nút "Đã trả khách" ngay lập tức
   recalcAll(); // Âm thầm tính lại quãng đường & sắp xếp ở nền
 }
+// 1. Bắt buộc nhập Số điện thoại khi bấm "+ LƯU VÀO LỘ TRÌNH"
+document.addEventListener('click', (e) => {
+  const btn = e.target.closest('button');
+  if(btn && btn.textContent.includes('LƯU VÀO LỘ TRÌNH')){
+    const ph = document.getElementById('pphone');
+    const val = ph ? ph.value.trim().replace(/\s+/g,'') : '';
+    if(!val || val.length < 9){
+      e.stopImmediatePropagation();
+      e.preventDefault();
+      appAlert('📞 Thiếu Số Điện Thoại', 'Vui lòng nhập đầy đủ số điện thoại của khách trước khi lưu vào lộ trình!');
+      if(ph) ph.focus();
+    }
+  }
+}, true);
+
+// 2. Tự động nhảy nút gọi theo khách ĐANG CHỜ ĐÓN kế tiếp & tự khóa (ẩn) khi đón hết
+function updateFloatingCallBtn(){
+  let fab = document.getElementById('fabCallBtn');
+  if(!fab){
+    fab = document.createElement('a');
+    fab.id = 'fabCallBtn';
+    fab.style.cssText = 'position:fixed;right:14px;bottom:78px;background:#00b14f;color:#fff;padding:10px 14px;border-radius:24px;font-size:12px;font-weight:700;text-decoration:none;box-shadow:0 4px 14px rgba(0,177,79,.4);z-index:900;display:none;align-items:center;gap:6px';
+    document.body.appendChild(fab);
+  }
+  const nextToPick = pax.find(p => !p.picked && p.phone);
+  if(nextToPick){
+    fab.href = `tel:${nextToPick.phone}`;
+    fab.innerHTML = `📞 Gọi đón ${nextToPick.name}`;
+    fab.style.display = 'flex';
+  } else {
+    fab.style.display = 'none';
+  }
+}
+updateFloatingCallBtn();
 </script>
 <div id="dropModal" class="modal" style="justify-content:flex-end;background:rgba(0,0,0,.6)">
   <div style="background:#fff;border-top-left-radius:24px;border-top-right-radius:24px;padding:18px 16px 24px">
