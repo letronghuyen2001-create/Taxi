@@ -1171,6 +1171,171 @@ document.addEventListener('click', async (e) => {
     row.parentNode.insertBefore(timeBox, row.nextSibling);
   }
 })();
+// === TÍCH HỢP 3 TÍNH NĂNG: KHÁCH QUEN + ĐIỂM GẦN ĐÂY + NÚT GỌI NHANH ===
+let savedPlaces = JSON.parse(localStorage.getItem('tx_places') || '[]');
+let savedCustomers = JSON.parse(localStorage.getItem('tx_custs') || '[]');
+
+function rememberPlace(txt, coord){
+  if(!txt || !coord) return;
+  savedPlaces = savedPlaces.filter(x => x.txt !== txt);
+  savedPlaces.unshift({txt, coord});
+  if(savedPlaces.length > 8) savedPlaces.pop();
+  localStorage.setItem('tx_places', JSON.stringify(savedPlaces));
+}
+
+function rememberCustomer(p){
+  if(!p || !p.name) return;
+  savedCustomers = savedCustomers.filter(x => x.name !== p.name || x.phone !== p.phone);
+  savedCustomers.unshift({
+    name: p.name,
+    phone: p.phone || '',
+    pickTxt: p.pickTxt,
+    pickC: p.pickC,
+    dropTxt: p.drops[0]?.txt || '',
+    dropC: p.drops[0]?.c || null
+  });
+  if(savedCustomers.length > 30) savedCustomers.pop();
+  localStorage.setItem('tx_custs', JSON.stringify(savedCustomers));
+}
+
+// 1. Giao diện nút "Khách quen" & Dải gợi ý "Điểm gần đây" trong khung Thêm khách
+function initSmartBookingUI(){
+  const nameInp = document.getElementById('pname');
+  if(nameInp && !document.getElementById('custBookBtn')){
+    const topCard = nameInp.closest('.card');
+    const titleEl = topCard ? topCard.querySelector('h3, b, div') : null;
+    if(titleEl){
+      titleEl.style.display = 'flex';
+      titleEl.style.justifyContent = 'space-between';
+      titleEl.style.alignItems = 'center';
+      const btn = document.createElement('button');
+      btn.id = 'custBookBtn';
+      btn.type = 'button';
+      btn.onclick = openSavedCustModal;
+      btn.style.cssText = 'border:none;background:#e0f2fe;color:#0284c7;padding:5px 10px;border-radius:8px;font-size:11px;font-weight:700;cursor:pointer';
+      btn.textContent = `👥 Khách quen (${savedCustomers.length})`;
+      titleEl.appendChild(btn);
+    }
+  }
+
+  const pickInp = document.getElementById('ppick');
+  if(pickInp && !document.getElementById('recentBox')){
+    const box = document.createElement('div');
+    box.id = 'recentBox';
+    box.style.cssText = 'display:flex;gap:6px;overflow-x:auto;padding:4px 0 8px;scrollbar-width:none';
+    const d1 = document.querySelector('.d-inp');
+    const targetRow = d1 ? (d1.closest('.fg') || d1.parentElement) : pickInp.parentElement;
+    targetRow.parentNode.insertBefore(box, targetRow.nextSibling);
+  }
+  renderRecentChips();
+}
+
+function renderRecentChips(){
+  const box = document.getElementById('recentBox');
+  const btn = document.getElementById('custBookBtn');
+  if(btn) btn.textContent = `👥 Khách quen (${savedCustomers.length})`;
+  if(!box) return;
+  if(!savedPlaces.length){ box.style.display = 'none'; return; }
+  box.style.display = 'flex';
+  box.innerHTML = `<span style="font-size:11px;color:var(--m);white-space:nowrap;align-self:center">🕒 Gần đây:</span>` + savedPlaces.map((pl, idx) =>
+    `<button type="button" onclick="applyRecentPlace(${idx})" style="border:1px solid #cbd5e1;background:#f8fafc;color:#334155;padding:4px 9px;border-radius:14px;font-size:11px;white-space:nowrap;cursor:pointer">${pl.txt.slice(0,22)}${pl.txt.length>22?'...':''}</button>`
+  ).join('');
+}
+
+function applyRecentPlace(idx){
+  const pl = savedPlaces[idx]; if(!pl) return;
+  appConfirm('🕒 Chọn Nhanh Địa Điểm', `Dùng địa điểm <b>${pl.txt}</b> làm:<br>• Bấm <b>OK</b> để điền vào <b>Điểm TRẢ 1</b><br>• Bấm <b>Huỷ</b> để điền vào <b>Điểm ĐÓN</b>`, () => {
+    const dInp = document.querySelector('.d-inp');
+    if(dInp){ dInp.value = pl.txt; dInp.dataset.c = JSON.stringify(pl.coord); }
+  });
+  // Đổi nút Huỷ thành điền vào Điểm ĐÓN cho tiện 1 chạm
+  const cancelBtn = document.querySelector('#uiDlgB .btn-o');
+  if(cancelBtn){
+    cancelBtn.textContent = 'Điểm ĐÓN';
+    cancelBtn.onclick = () => {
+      document.getElementById('uiDlg').classList.remove('open');
+      const pInp = document.getElementById('ppick');
+      if(pInp){ pInp.value = pl.txt; pInp.dataset.c = JSON.stringify(pl.coord); }
+    };
+  }
+  const okBtn = document.getElementById('uiOkBtn');
+  if(okBtn) okBtn.textContent = 'Điểm TRẢ';
+}
+
+// 2. Hộp thoại chọn Khách quen 1 chạm
+function openSavedCustModal(){
+  if(!savedCustomers.length){
+    appAlert('👥 Danh Bạ Khách Quen', 'Chưa có khách quen nào. Hệ thống sẽ tự động lưu thông tin mỗi khi bạn thêm khách mới!');
+    return;
+  }
+  document.getElementById('exTitle').textContent = '👥 Chọn Khách Quen (Tự động điền)';
+  document.getElementById('exBody').innerHTML = savedCustomers.map((c, idx) => `
+    <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:10px;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;gap:8px">
+      <div onclick="fillCustomer(${idx})" style="flex:1;cursor:pointer">
+        <b style="font-size:14px;color:var(--t)">${c.name}</b> ${c.phone?`<span style="font-size:12px;color:#0284c7">(${c.phone})</span>`:''}
+        <div style="font-size:11px;color:var(--m);margin-top:3px">🟢 ${c.pickTxt}</div>
+        ${c.dropTxt?`<div style="font-size:11px;color:var(--m)">🏁 ${c.dropTxt}</div>`:''}
+      </div>
+      <button onclick="fillCustomer(${idx})" class="sbtn" style="background:var(--p);color:#fff;padding:7px 12px;border-radius:8px;font-size:12px">Chọn</button>
+    </div>
+  `).join('');
+  document.getElementById('extraModal').classList.add('open');
+}
+
+function fillCustomer(idx){
+  const c = savedCustomers[idx]; if(!c) return;
+  document.getElementById('pname').value = c.name;
+  document.getElementById('pphone').value = c.phone;
+  const pInp = document.getElementById('ppick');
+  if(pInp){ pInp.value = c.pickTxt; if(c.pickC) pInp.dataset.c = JSON.stringify(c.pickC); }
+  const dInp = document.querySelector('.d-inp');
+  if(dInp && c.dropTxt){ dInp.value = c.dropTxt; if(c.dropC) dInp.dataset.c = JSON.stringify(c.dropC); }
+  document.getElementById('extraModal').classList.remove('open');
+}
+
+// Tự động lưu Khách quen & Điểm gần đây khi bấm Lưu lộ trình
+document.addEventListener('click', (e) => {
+  const btn = e.target.closest('button');
+  if(btn && btn.textContent.includes('LƯU VÀO LỘ TRÌNH')){
+    setTimeout(() => {
+      if(pax.length > 0){
+        const newest = pax.reduce((a,b) => a.id > b.id ? a : b);
+        rememberCustomer(newest);
+        rememberPlace(newest.pickTxt, newest.pickC);
+        if(newest.drops[0]) rememberPlace(newest.drops[0].txt, newest.drops[0].c);
+        renderRecentChips();
+      }
+    }, 500);
+  }
+});
+
+// 3. Nút nổi Gọi nhanh khách kế tiếp ở góc dưới bên phải
+function updateFloatingCallBtn(){
+  let fab = document.getElementById('fabCallBtn');
+  if(!fab){
+    fab = document.createElement('a');
+    fab.id = 'fabCallBtn';
+    fab.style.cssText = 'position:fixed;right:14px;bottom:78px;background:#00b14f;color:#fff;padding:10px 14px;border-radius:24px;font-size:12px;font-weight:700;text-decoration:none;box-shadow:0 4px 14px rgba(0,177,79,.4);z-index:900;display:none;align-items:center;gap:6px';
+    document.body.appendChild(fab);
+  }
+  const nextPax = pax.find(p => !p.drops.every(d=>d.done) && p.phone);
+  if(nextPax){
+    fab.href = `tel:${nextPax.phone}`;
+    fab.innerHTML = `📞 Gọi ${nextPax.name}`;
+    fab.style.display = 'flex';
+  } else {
+    fab.style.display = 'none';
+  }
+}
+
+const _finalRender = renderPax;
+renderPax = function(){
+  _finalRender();
+  initSmartBookingUI();
+  updateFloatingCallBtn();
+};
+initSmartBookingUI();
+updateFloatingCallBtn();
 </script>
 <div id="dropModal" class="modal" style="justify-content:flex-end;background:rgba(0,0,0,.6)">
   <div style="background:#fff;border-top-left-radius:24px;border-top-right-radius:24px;padding:18px 16px 24px">
