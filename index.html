@@ -2426,6 +2426,144 @@ buildThanksMsg = function(custName, tripsCnt, isShortTrip){
   }
   return baseMsg;
 };
+(function(){
+  var auth = getStore('tx_auth', null);
+  var isUnlocked = sessionStorage.getItem('tx_unlocked') === '1';
+
+  var lockScr = htm('div',{id:'txLockScreen',css:'position:fixed;inset:0;background:linear-gradient(135deg,#00b14f,#059669);z-index:9999;display:flex;align-items:center;justify-content:center;padding:18px'});
+  var card = htm('div',{css:'background:#fff;width:100%;max-width:380px;border-radius:22px;padding:22px 18px;box-shadow:0 10px 30px rgba(0,0,0,.25);text-align:center'});
+
+  function renderLock(){
+    card.innerHTML = '';
+    var isNew = !auth || !auth.user || !auth.pass;
+    card.appendChild(htm('div',{css:'font-size:42px;margin-bottom:6px',txt:'🚖'}));
+    card.appendChild(htm('b',{css:'font-size:18px;color:#0f172a;display:block',txt:isNew ? 'ĐĂNG KÝ TÀI KHOẢN TAXI PRO' : 'ĐĂNG NHẬP TAXI PRO'}));
+    card.appendChild(htm('p',{css:'font-size:12px;color:#64748b;margin:4px 0 14px',txt:isNew ? 'Nhập SĐT hoặc Gmail để bảo mật doanh thu & khách hàng' : 'Xác thực SĐT / Gmail để mở sổ doanh thu'}));
+
+    var inpU = htm('input',{cls:'inp',placeholder:'Số điện thoại hoặc Gmail *',value:(auth&&auth.user)?auth.user:'',css:'margin-bottom:8px;padding:11px;font-size:13px'});
+    var inpP = htm('input',{cls:'inp',type:'password',placeholder:isNew?'Tạo mật khẩu (từ 4 ký tự) *':'Nhập mật khẩu *',css:'margin-bottom:12px;padding:11px;font-size:13px'});
+    card.appendChild(inpU);
+    card.appendChild(inpP);
+
+    card.appendChild(htm('button',{cls:'btn btn-p',css:'width:100%;padding:13px;font-size:14px',txt:isNew?'🔐 TẠO TÀI KHOẢN & VÀO APP':'🔓 ĐĂNG NHẬP NGAY',clk:function(){
+      var u = inpU.value.trim().toLowerCase();
+      var p = inpP.value.trim();
+      if(!u || (u.length < 9 && u.indexOf('@') === -1)) return alert('Vui lòng nhập đúng Số điện thoại hoặc địa chỉ Gmail!');
+      if(!p || p.length < 4) return alert('Mật khẩu phải có ít nhất 4 ký tự!');
+
+      if(isNew){
+        auth = {user:u, pass:p};
+        setStore('tx_auth', auth);
+        sessionStorage.setItem('tx_unlocked', '1');
+        lockScr.style.display = 'none';
+        appAlert('🔐 Bảo Mật Thành Công', 'Đã thiết lập tài khoản đăng nhập: <b>' + u + '</b>!');
+      }else{
+        if(u === auth.user && p === auth.pass){
+          sessionStorage.setItem('tx_unlocked', '1');
+          lockScr.style.display = 'none';
+        }else{
+          alert('❌ Sai Số điện thoại / Gmail hoặc Mật khẩu!');
+        }
+      }
+    }}));
+
+    if(!isNew){
+      card.appendChild(htm('div',{css:'margin-top:12px;font-size:11px;color:#0284c7;cursor:pointer;font-weight:700',txt:'🔑 Quên mật khẩu? (Đặt lại bằng STK ngân hàng)',clk:function(){
+        if(!bankCfg || !bankCfg.acc) return alert('Bạn chưa cài STK ngân hàng trong Hồ sơ. Hãy nhập đúng SĐT/Gmail ban đầu hoặc xóa cache trình duyệt nếu muốn đặt lại!');
+        var chkAcc = prompt('Nhập đúng Số tài khoản ngân hàng bạn đã lưu trong Hồ sơ để đặt lại mật khẩu:');
+        if(chkAcc && chkAcc.trim() === bankCfg.acc){
+          auth = null; setStore('tx_auth', null);
+          renderLock();
+        }else if(chkAcc !== null){
+          alert('❌ Số tài khoản không khớp!');
+        }
+      }}));
+    }
+  }
+
+  lockScr.appendChild(card);
+  document.body.appendChild(lockScr);
+  if(auth && isUnlocked) lockScr.style.display = 'none';
+  else renderLock();
+
+  // Thêm nút Khóa màn hình / Đổi mật khẩu vào mục Hồ sơ & STK
+  var _prevProfLock = openDriverProfileModal;
+  openDriverProfileModal = function(){
+    _prevProfLock();
+    var m = document.getElementById('uiDlgM');
+    if(m && !document.getElementById('authCtrlRow')){
+      var row = htm('div',{id:'authCtrlRow',css:'display:flex;gap:6px;margin-top:10px'});
+      row.appendChild(htm('button',{type:'button',cls:'btn btn-w',css:'flex:1;padding:8px;font-size:11px',txt:'🔑 Đổi mật khẩu',clk:function(){
+        document.getElementById('uiDlg').classList.remove('open');
+        auth = null; setStore('tx_auth', null);
+        lockScr.style.display = 'flex'; renderLock();
+      }}));
+      row.appendChild(htm('button',{type:'button',cls:'btn btn-d',css:'flex:1;padding:8px;font-size:11px',txt:'🔒 Khóa App',clk:function(){
+        document.getElementById('uiDlg').classList.remove('open');
+        sessionStorage.removeItem('tx_unlocked');
+        lockScr.style.display = 'flex'; renderLock();
+      }}));
+      m.appendChild(row);
+    }
+  };
+})();
+(function(){
+  function applyAvatar(){
+    var av = driverCfg.avatar || '';
+    var hdrTitle = document.querySelector('.hdr > div > div');
+    if(hdrTitle && av){
+      var oldImg = document.getElementById('hdrAvImg');
+      if(!oldImg){
+        oldImg = htm('img',{id:'hdrAvImg',css:'width:34px;height:34px;border-radius:50%;object-fit:cover;border:2px solid #fff;vertical-align:middle;margin-right:8px'});
+        hdrTitle.insertBefore(oldImg, hdrTitle.firstChild);
+      }
+      oldImg.src = av;
+    }
+    var lockIco = document.querySelector('#txLockScreen > div > div:first-child');
+    if(lockIco && av){
+      lockIco.innerHTML = '<img src="' + av + '" style="width:68px;height:68px;border-radius:50%;object-fit:cover;border:3px solid #00b14f;box-shadow:0 3px 10px rgba(0,0,0,.15)">';
+    }
+  }
+  applyAvatar();
+
+  var _prevProfAv = openDriverProfileModal;
+  openDriverProfileModal = function(){
+    _prevProfAv();
+    var m = document.getElementById('uiDlgM');
+    if(m && !document.getElementById('avUploadBox')){
+      var box = htm('div',{id:'avUploadBox',css:'text-align:center;margin-bottom:10px;padding-bottom:8px;border-bottom:1px solid #e2e8f0'});
+      var imgPrev = htm('img',{src:driverCfg.avatar || 'data:image/svg+xml;utf8,<svg xmlns="http://w3.org" width="80" height="80"><rect width="80" height="80" rx="40" fill="%23e2e8f0"/><text x="50%" y="56%" font-size="34" text-anchor="middle">👨‍✈️</text></svg>',css:'width:72px;height:72px;border-radius:50%;object-fit:cover;border:2.5px solid #00b14f;display:block;margin:0 auto 6px'});
+      var fInp = htm('input',{type:'file',accept:'image/*',css:'display:none'});
+      fInp.onchange = function(e){
+        var file = e.target.files[0];
+        if(!file) return;
+        var reader = new FileReader();
+        reader.onload = function(ev){
+          var img = new Image();
+          img.onload = function(){
+            var cvs = document.createElement('canvas');
+            cvs.width = 180; cvs.height = 180;
+            var ctx = cvs.getContext('2d');
+            var minS = Math.min(img.width, img.height);
+            ctx.drawImage(img, (img.width-minS)/2, (img.height-minS)/2, minS, minS, 0, 0, 180, 180);
+            var dataUrl = cvs.toDataURL('image/jpeg', 0.8);
+            imgPrev.src = dataUrl;
+            driverCfg.avatar = dataUrl;
+            setStore('tx_driver', driverCfg);
+            applyAvatar();
+            appAlert('📷 Ảnh Đại Diện', '✅ Đã cập nhật ảnh cá nhân của bạn!');
+          };
+          img.src = ev.target.result;
+        };
+        reader.readAsDataURL(file);
+      };
+      box.appendChild(imgPrev);
+      box.appendChild(fInp);
+      box.appendChild(htm('button',{type:'button',cls:'btn btn-b',css:'padding:6px 12px;font-size:11px',txt:'📷 Chọn / Đổi ảnh cá nhân',clk:function(){ fInp.click(); }}));
+      m.insertBefore(box, m.firstChild);
+    }
+  };
+})();
 
 </script>
 </body>
