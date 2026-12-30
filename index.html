@@ -1500,6 +1500,66 @@ stopM = function(){
   }}));
   document.getElementById('uiDlg').classList.add('open');
 };
+(function(){
+  var btnSave = document.querySelector('#tabPax button[onclick="addPax()"]');
+  if(btnSave && !document.getElementById('paxGroupBox')){
+    var gBox = htm('div',{id:'paxGroupBox',cls:'fg',css:'background:#f0f9ff;border:1px solid #bae6fd;border-radius:12px;padding:8px 10px;margin-bottom:8px'});
+    var selN = htm('select',{id:'paxGroupCnt',cls:'inp',css:'width:110px;padding:6px 8px;font-size:12px;background:#fff'},[
+      htm('option',{value:'1',txt:'👤 1 khách lẻ'}),
+      htm('option',{value:'2',txt:'👥 Nhóm 2 người'}),
+      htm('option',{value:'3',txt:'👥 Nhóm 3 người'}),
+      htm('option',{value:'4',txt:'👥 Nhóm 4 người'})
+    ]);
+    var inpExtra = htm('input',{id:'paxGroupFee',type:'number',placeholder:'Phụ phí xa (nếu có)',cls:'inp',css:'flex:1;padding:6px 8px;font-size:12px;background:#fff'});
+    gBox.appendChild(htm('div',{css:'font-size:11px;font-weight:700;color:#0369a1;margin-bottom:5px',txt:'👥 Đi theo nhóm xe ghép (Tự nhân giá & cộng phụ phí cuối xã):'}));
+    gBox.appendChild(htm('div',{css:'display:flex;gap:6px'},[selN, inpExtra]));
+    btnSave.parentNode.insertBefore(gBox, btnSave);
+  }
+})();
+
+var _prevAddPaxGroup = addPax;
+addPax = async function(){
+  var gCnt = document.getElementById('paxGroupCnt') ? (parseInt(document.getElementById('paxGroupCnt').value) || 1) : 1;
+  var gFee = document.getElementById('paxGroupFee') ? (parseFloat(document.getElementById('paxGroupFee').value) || 0) : 0;
+
+  await _prevAddPaxGroup();
+
+  if(pax.length && (gCnt > 1 || gFee > 0)){
+    var lastP = pax[pax.length - 1];
+    var unitFare = lastP.customFare != null ? lastP.customFare : (lastP.mode==='ghep' ? calcShareFare(lastP.km || 0) : calcFare(lastP.km || 0));
+    lastP.name = lastP.name + (gCnt > 1 ? (' (Nhóm ' + gCnt + ' người)') : '');
+    lastP.customFare = (unitFare * gCnt) + gFee;
+    setStore('tx_pax', pax);
+    renderPax();
+    appAlert('👥 Đã Lưu Nhóm ' + gCnt + ' Khách', 'Giá vé: <b>' + unitFare.toLocaleString('vi-VN') + 'đ × ' + gCnt + '</b>' + (gFee > 0 ? (' + phụ phí <b>' + gFee.toLocaleString('vi-VN') + 'đ</b>') : '') + '<br>👉 Tổng thu cả nhóm: <b>' + lastP.customFare.toLocaleString('vi-VN') + 'đ</b>.');
+  }
+  if(document.getElementById('paxGroupCnt')) document.getElementById('paxGroupCnt').value = '1';
+  if(document.getElementById('paxGroupFee')) document.getElementById('paxGroupFee').value = '';
+};
+(function(){
+  var selN = document.getElementById('paxGroupCnt');
+  var memW = document.getElementById('paxMembersWrap');
+  if(memW) memW.remove();
+  if(selN) selN.onchange = null;
+})();
+
+addPax = async function(){
+  var gCnt = document.getElementById('paxGroupCnt') ? (parseInt(document.getElementById('paxGroupCnt').value) || 1) : 1;
+  var gFee = document.getElementById('paxGroupFee') ? (parseFloat(document.getElementById('paxGroupFee').value) || 0) : 0;
+
+  await _prevAddPaxGroup();
+
+  if(pax.length && (gCnt > 1 || gFee > 0)){
+    var lastP = pax[pax.length - 1];
+    var unitFare = lastP.customFare != null ? lastP.customFare : (lastP.mode==='ghep' ? calcShareFare(lastP.km || 0) : calcFare(lastP.km || 0));
+    if(gCnt > 1 && lastP.name.indexOf('(Nhóm') === -1) lastP.name = lastP.name + ' (Nhóm ' + gCnt + ' người)';
+    lastP.customFare = (unitFare * gCnt) + gFee;
+    setStore('tx_pax', pax);
+    renderPax();
+  }
+  if(document.getElementById('paxGroupCnt')) document.getElementById('paxGroupCnt').value = '1';
+  if(document.getElementById('paxGroupFee')) document.getElementById('paxGroupFee').value = '';
+};
 
 </script>
 </body>
