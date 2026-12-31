@@ -3936,6 +3936,120 @@ window.searchDropoffPoint = async function() {
   renderNotifications(false);
 })();
 </script>
+<!-- CẦU NỐI NHẬN THÔNG BÁO NGÂN HÀNG TỪ VỎ BỌC ANDROID APK -->
+<script>
+(function() {
+  let activeTripCode = '';
+  let targetFare = 0;
+
+  // Tạo mã giao dịch ngẫu nhiên cho mỗi lần mở QR (VD: TX5921)
+  setInterval(function() {
+    const qrImg = document.querySelector('img[src*="vietqr.io"], img[src*="qr"]');
+    const isQrOpen = qrImg && qrImg.offsetParent !== null;
+
+    if (isQrOpen) {
+      if (!activeTripCode) {
+        activeTripCode = 'TX' + Math.floor(1000 + Math.random() * 9000);
+        const moneyEl = Array.from(document.querySelectorAll('div, span, b, strong')).find(el => {
+          const t = (el.innerText || '').trim();
+          return /^[0-9.,]+đ$/.test(t) && t !== '0đ';
+        });
+        targetFare = moneyEl ? parseInt(moneyEl.innerText.replace(/[^0-9]/g, ''), 10) : 0;
+
+        if (qrImg.src.includes('vietqr.io') && !qrImg.src.includes('TX')) {
+          try {
+            const u = new URL(qrImg.src);
+            u.searchParams.set('addInfo', activeTripCode);
+            qrImg.src = u.toString();
+          } catch (e) {}
+        }
+      }
+    } else {
+      activeTripCode = '';
+      targetFare = 0;
+    }
+  }, 1000);
+
+  // Hàm này sẽ được code Java của file APK gọi trực tiếp khi thấy thông báo ngân hàng có dấu "+"
+  window.onNativeBankNotification = function(packageName, title, text) {
+    const fullMsg = ((title || '') + ' ' + (text || '')).toUpperCase();
+    // Bóc tách số tiền đứng sau dấu + (VD: +150,000 VND)
+    const moneyMatch = fullMsg.match(/\+\s*([0-9.,]+)/);
+    const receivedAmount = moneyMatch ? parseInt(moneyMatch[1].replace(/[.,]/g, ''), 10) : 0;
+
+    if (receivedAmount <= 0) return;
+
+    // Kiểm tra khớp mã cuốc TX... hoặc khớp đúng số tiền khi bảng QR đang mở
+    const isCodeMatch = activeTripCode && fullMsg.includes(activeTripCode);
+    const isAmountMatch = activeTripCode && targetFare > 0 && receivedAmount >= targetFare;
+
+    if (isCodeMatch || isAmountMatch) {
+      if (typeof window.pushTaxiNotification === 'function') {
+        window.pushTaxiNotification(
+          '✅ Nhận CK +' + receivedAmount.toLocaleString('vi-VN') + 'đ',
+          'Tự động xác nhận từ thông báo ngân hàng (' + (activeTripCode || 'VietQR') + ')',
+          '#16a34a'
+        );
+      }
+
+      // Tự động bấm nút hoàn thành chuyến
+      const doneBtn = Array.from(document.querySelectorAll('button')).find(b => {
+        const t = (b.innerText || '').toUpperCase();
+        return t.includes('XÁC NHẬN') || t.includes('HOÀN TẤT') || t.includes('ĐÃ THU TIỀN') || t.includes('HOÀN THÀNH');
+      });
+      if (doneBtn) doneBtn.click();
+
+      activeTripCode = '';
+    }
+  };
+})();
+(function(){
+  var _prevAvFix = openDriverProfileModal;
+  openDriverProfileModal = function(){
+    _prevAvFix();
+    var box = document.getElementById('avUploadBox');
+    if(!box) return;
+    box.innerHTML = '';
+
+    var avWrap = htm('div',{css:'width:74px;height:74px;border-radius:50%;border:2.5px solid #00b14f;margin:0 auto 8px;overflow:hidden;display:flex;align-items:center;justify-content:center;background:#e2e8f0;font-size:34px'});
+    function drawAv(){
+      if(driverCfg.avatar) avWrap.innerHTML = '<img src="'+driverCfg.avatar+'" style="width:100%;height:100%;object-fit:cover">';
+      else avWrap.textContent = '🚖';
+    }
+    drawAv();
+    box.appendChild(avWrap);
+
+    var lblBtn = htm('label',{css:'position:relative;display:inline-block;background:#0284c7;color:#fff;padding:7px 14px;border-radius:10px;font-size:11px;font-weight:700;cursor:pointer;overflow:hidden'},['📷 Chọn ảnh từ máy']);
+    var fInp = htm('input',{type:'file',accept:'image/*',css:'position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer'});
+    fInp.onchange = function(e){
+      var file = e.target.files && e.target.files[0];
+      if(!file) return;
+      var reader = new FileReader();
+      reader.onload = function(ev){
+        var img = new Image();
+        img.onload = function(){
+          var cvs = document.createElement('canvas');
+          cvs.width = 180; cvs.height = 180;
+          var ctx = cvs.getContext('2d');
+          var minS = Math.min(img.width, img.height);
+          ctx.drawImage(img, (img.width-minS)/2, (img.height-minS)/2, minS, minS, 0, 0, 180, 180);
+          driverCfg.avatar = cvs.toDataURL('image/jpeg', 0.8);
+          setStore('tx_driver', driverCfg);
+          drawAv();
+          var hImg = document.getElementById('hdrAvImg');
+          if(hImg) hImg.src = driverCfg.avatar;
+          appAlert('📷 Ảnh Cá Nhân', '✅ Đã cập nhật ảnh đại diện thành công!');
+        };
+        img.src = ev.target.result;
+      };
+      reader.readAsDataURL(file);
+    };
+    lblBtn.appendChild(fInp);
+    box.appendChild(lblBtn);
+  };
+})();
+
+</script>
 
 </body>
 </html>
