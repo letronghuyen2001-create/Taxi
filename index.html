@@ -3054,6 +3054,162 @@ buildThanksMsg = function(custName, tripsCnt, isShortTrip){
 })();
 </script>
 <!-- KẾT THÚC: GIỮ SÁNG MÀN HÌNH & TỰ KHÔI PHỤC GPS -->
+<!-- BẮT ĐẦU: Ô TÌM ĐIỂM TRẢ KHÁCH & HỘP ĐEN CHỐNG MẤT DỮ LIỆU CUỐC XE -->
+<div id="dropoff-quick-bar" style="display: none; margin: 10px 14px 6px 14px; background: #ffffff; padding: 10px; border-radius: 12px; box-shadow: 0 2px 10px rgba(0,0,0,0.08); border: 1px solid #d1d5db; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;">
+  <div style="font-size: 12px; font-weight: 700; color: #059669; margin-bottom: 6px; display: flex; align-items: center; gap: 5px;">
+    <span>🏁</span> <span>ĐIỂM TRẢ KHÁCH (TÌM NHANH TRÊN BẢN ĐỒ)</span>
+  </div>
+  <div style="display: flex; gap: 6px;">
+    <input id="dropoff-input" type="text" placeholder="Nhập địa chỉ trả khách (VD: Bệnh viện Bạch Mai)..." onkeypress="if(event.key==='Enter') searchDropoffPoint()" style="flex: 1; border: 1px solid #d1d5db; border-radius: 8px; padding: 8px 10px; font-size: 13px; outline: none;">
+    <button onclick="searchDropoffPoint()" style="background: #0284c7; color: #ffffff; border: none; border-radius: 8px; padding: 0 12px; font-size: 13px; font-weight: 700; cursor: pointer; white-space: nowrap;">
+      Chỉ đường
+    </button>
+  </div>
+  <div id="dropoff-status" style="font-size: 12px; color: #4b5563; margin-top: 6px; display: none;"></div>
+</div>
+
+<script>
+(function() {
+  const TRIP_BACKUP_KEY = 'tx_active_trip_blackbox';
+
+  // 1. CHÈN THANH NHẬP ĐIỂM TRẢ KHÁCH VÀO NGAY TRÊN BẢN ĐỒ
+  function injectDropoffBar() {
+    const bar = document.getElementById('dropoff-quick-bar');
+    if (!bar) return;
+
+    // Tìm khung bản đồ (Leaflet map container hoặc iframe)
+    const mapEl = document.querySelector('.leaflet-container') || document.getElementById('map') || document.querySelector('iframe');
+    if (mapEl && mapEl.parentNode && bar.parentNode !== mapEl.parentNode) {
+      mapEl.parentNode.insertBefore(bar, mapEl);
+    }
+
+    // Chỉ hiện thanh nhập điểm trả khi cuốc xe đang chạy hoặc đang chờ khách (có nút "Kết thúc")
+    const bodyText = document.body.innerText || '';
+    const isTripActive = bodyText.includes('Đang chạy') || bodyText.includes('Chờ khách') || bodyText.includes('Kết thúc');
+    bar.style.display = isTripActive ? 'block' : 'none';
+  }
+
+  // 2. HÀM TÌM KIẾM ĐIỂM TRẢ & ĐƯA LÊN BẢN ĐỒ NGAY TRONG APP
+  window.searchDropoffPoint = async function() {
+    const input = document.getElementById('dropoff-input');
+    const statusEl = document.getElementById('dropoff-status');
+    const query = input.value.trim();
+    if (!query) return;
+
+    statusEl.style.display = 'block';
+    statusEl.style.color = '#0284c7';
+    statusEl.innerHTML = '⏳ Đang tìm tọa độ điểm trả...';
+
+    try {
+      // Gọi API bản đồ miễn phí Nominatim (OpenStreetMap) tìm địa điểm tại Việt Nam
+      const url = `https://openstreetmap.org{encodeURIComponent(query)}`;
+      const res = await fetch(url);
+      const data = await res.json();
+
+      if (data && data.length > 0) {
+        const place = data[0];
+        const lat = parseFloat(place.lat);
+        const lon = parseFloat(place.lon);
+        const shortName = place.display_name.split(',').slice(0, 3).join(',');
+
+        statusEl.style.color = '#059669';
+        statusEl.innerHTML = `✅ Đã ghim điểm trả: <b>${shortName}</b>`;
+        localStorage.setItem('tx_current_dropoff', JSON.stringify({ name: shortName, lat, lon }));
+
+        // Tự động điều khiển bản đồ Leaflet nếu app đang dùng Leaflet
+        if (window.L && window.map && typeof window.map.setView === 'function') {
+          if (window._dropoffMarker) window.map.removeLayer(window._dropoffMarker);
+          window._dropoffMarker = L.marker([lat, lon]).addTo(window.map).bindPopup('🏁 Điểm trả: ' + shortName).openPopup();
+          window.map.setView([lat, lon], 15);
+        } else {
+          // Nếu biến map nằm ẩn, tận dụng luôn ô "Tìm nhanh địa điểm" có sẵn của app để hiển thị
+          const mainSearchInput = document.querySelector('input[placeholder*="Tìm nhanh địa điểm"]');
+          if (mainSearchInput) {
+            mainSearchInput.value = query;
+            mainSearchInput.dispatchEvent(new Event('input', { bubbles: true }));
+            const searchBtn = mainSearchInput.parentElement.querySelector('button');
+            if (searchBtn) searchBtn.click();
+          }
+        }
+      } else {
+        statusEl.style.color = '#dc2626';
+        statusEl.innerHTML = '❌ Không tìm thấy địa điểm này, thử gõ thêm tên huyện/tỉnh.';
+      }
+    } catch (e) {
+      statusEl.style.color = '#dc2626';
+      statusEl.innerHTML = '⚠️ Lỗi mạng khi tìm điểm trả.';
+    }
+  };
+
+  // 3. HỘP ĐEN LƯU TRỮ DỮ LIỆU CUỐC XE LIÊN TỤC & CHỈ XÓA KHI BẤM "KẾT THÚC"
+  function saveTripBlackbox() {
+    const bodyText = document.body.innerText || '';
+    const isRunning = bodyText.includes('Đang chạy') || bodyText.includes('Tạm dừng') || bodyText.includes('Tiếp tục');
+    
+    // Tìm các chỉ số tiền, km, thời gian chờ đang hiển thị trên màn hình
+    const moneyMatch = bodyText.match(/([\d\.]+đ)/);
+    const kmMatch = bodyText.match(/([\d\.]+)\s*km/);
+    const waitMatch = bodyText.match(/Chờ khách\s*(\d{2}:\d{2})/);
+
+    if (isRunning && (moneyMatch || kmMatch)) {
+      const snapshot = {
+        active: true,
+        money: moneyMatch ? moneyMatch[1] : '0đ',
+        km: kmMatch ? kmMatch[1] : '0.00',
+        waitTime: waitMatch ? waitMatch[1] : '00:00',
+        dropoff: document.getElementById('dropoff-input')?.value || '',
+        timestamp: Date.now()
+      };
+      localStorage.setItem(TRIP_BACKUP_KEY, JSON.stringify(snapshot));
+    }
+  }
+
+  // Khôi phục thông tin điểm trả & cảnh báo nếu cuốc xe trước đó chưa bấm Kết thúc
+  function restoreTripBlackbox() {
+    const raw = localStorage.getItem(TRIP_BACKUP_KEY);
+    if (!raw) return;
+    try {
+      const data = JSON.parse(raw);
+      if (data && data.active) {
+        const dropInput = document.getElementById('dropoff-input');
+        if (dropInput && data.dropoff) dropInput.value = data.dropoff;
+
+        // Nếu người dùng vừa tải lại trang làm đồng hồ bị reset về 0.00 km -> Hiện thông báo khôi phục ngay
+        setTimeout(() => {
+          const currentText = document.body.innerText || '';
+          if (currentText.includes('0.00 km') && parseFloat(data.km) > 0) {
+            alert(`⚠️ Đã khôi phục dữ liệu cuốc chưa kết thúc: ${data.km} km - ${data.money}`);
+          }
+        }, 1200);
+      }
+    } catch (e) {}
+  }
+
+  // Lắng nghe nút "Kết thúc" -> Chỉ xóa hộp đen khi người dùng thực sự bấm Kết thúc cuốc xe
+  document.addEventListener('click', function(e) {
+    const btn = e.target.closest('button');
+    if (btn && btn.innerText && btn.innerText.includes('Kết thúc')) {
+      localStorage.removeItem(TRIP_BACKUP_KEY);
+      localStorage.removeItem('tx_current_dropoff');
+      const dropInput = document.getElementById('dropoff-input');
+      if (dropInput) dropInput.value = '';
+      const statusEl = document.getElementById('dropoff-status');
+      if (statusEl) statusEl.style.display = 'none';
+    }
+  }, true);
+
+  // Chạy kiểm tra & lưu dữ liệu định kỳ mỗi 1.5 giây
+  window.addEventListener('load', () => {
+    injectDropoffBar();
+    restoreTripBlackbox();
+  });
+  setInterval(() => {
+    injectDropoffBar();
+    saveTripBlackbox();
+  }, 1500);
+})();
+</script>
+<!-- KẾT THÚC: Ô TÌM ĐIỂM TRẢ KHÁCH & HỘP ĐEN CHỐNG MẤT DỮ LIỆU CUỐC XE -->
 
 </body>
 </html>
