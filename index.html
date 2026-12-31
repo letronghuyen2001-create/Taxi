@@ -2691,6 +2691,86 @@ buildThanksMsg = function(custName, tripsCnt, isShortTrip){
   }
 </script>
 <!-- KẾT THÚC: BẢNG HƯỚNG DẪN & NÚT CÀI APP THÔNG MINH -->
+<!-- BẮT ĐẦU: MÃ BẢO VỆ & TỰ KHÔI PHỤC ẢNH ĐẠI DIỆN VĨNH VIỄN -->
+<script>
+(function() {
+  const AVATAR_KEY = 'tx_pro_avatar_safe';
+
+  // 1. Hàm tự động bơm lại ảnh vào giao diện nếu bị mất
+  function restoreAvatarEverywhere() {
+    const savedAvatar = localStorage.getItem(AVATAR_KEY);
+    if (!savedAvatar) return;
+
+    // Cập nhật lại biến hệ thống nếu có
+    if (typeof driverCfg !== 'undefined' && driverCfg) {
+      driverCfg.avatar = savedAvatar;
+    }
+
+    // Tìm tất cả thẻ <img> trong trang (Avatar góc trên & Avatar trong Hồ sơ)
+    const imgs = document.querySelectorAll('img');
+    imgs.forEach(img => {
+      const src = img.getAttribute('src') || '';
+      const id = img.id || '';
+      const parentId = img.parentElement ? img.parentElement.id : '';
+      
+      // Nhận diện thẻ ảnh đại diện bị trống, bị lỗi hoặc nằm trong khung avUploadBox
+      if (
+        parentId === 'avUploadBox' || 
+        id.toLowerCase().includes('avatar') || 
+        id.toLowerCase().includes('av') ||
+        src === '' || 
+        src === 'undefined' || 
+        src === 'null' ||
+        (img.complete && img.naturalWidth === 0 && src.startsWith('data:image'))
+      ) {
+        if (img.src !== savedAvatar) {
+          img.src = savedAvatar;
+        }
+      }
+    });
+  }
+
+  // 2. Bắt sự kiện mỗi khi người dùng chọn file ảnh mới từ máy
+  document.addEventListener('change', function(e) {
+    if (e.target && e.target.type === 'file') {
+      const file = e.target.files[0];
+      if (!file || !file.type.startsWith('image/')) return;
+
+      const reader = new FileReader();
+      reader.onload = function(ev) {
+        const img = new Image();
+        img.onload = function() {
+          // Nén ảnh chuẩn 180x180 siêu nhẹ để lưu vĩnh viễn
+          const cvs = document.createElement('canvas');
+          cvs.width = 180;
+          cvs.height = 180;
+          const ctx = cvs.getContext('2d');
+          const minS = Math.min(img.width, img.height);
+          ctx.drawImage(img, (img.width - minS) / 2, (img.height - minS) / 2, minS, minS, 0, 0, 180, 180);
+          
+          const cleanDataUrl = cvs.toDataURL('image/jpeg', 0.8);
+          
+          // Lưu chặt vào ô nhớ riêng
+          try {
+            localStorage.setItem(AVATAR_KEY, cleanDataUrl);
+            restoreAvatarEverywhere();
+          } catch (err) {
+            console.warn('Bộ nhớ đầy:', err);
+          }
+        };
+        img.src = ev.target.result;
+      };
+      reader.readAsDataURL(file);
+    }
+  }, true);
+
+  // 3. Chạy khôi phục ngay khi mở app và quét định kỳ mỗi 1 giây đề phòng bị ghi đè
+  window.addEventListener('load', restoreAvatarEverywhere);
+  document.addEventListener('DOMContentLoaded', restoreAvatarEverywhere);
+  setInterval(restoreAvatarEverywhere, 1000);
+})();
+</script>
+<!-- KẾT THÚC: MÃ BẢO VỆ & TỰ KHÔI PHỤC ẢNH ĐẠI DIỆN -->
 
 </body>
 </html>
