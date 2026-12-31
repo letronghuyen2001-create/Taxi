@@ -2820,6 +2820,197 @@ buildThanksMsg = function(custName, tripsCnt, isShortTrip){
 })();
 </script>
 <!-- KẾT THÚC: THANH THÔNG BÁO TỰ TẮT SAU 2 GIÂY -->
+<!-- BẮT ĐẦU: NÚT ROBOT CSKH KÉO THẢ & BOT HỖ TRỢ TỰ ĐỘNG TAXI PRO VN -->
+<div id="taxi-cskh-widget" style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;">
+  
+  <!-- NÚT NỔI KÉO THẢ ĐƯỢC -->
+  <button id="cskh-float-btn" style="position: fixed; bottom: 85px; right: 14px; background: linear-gradient(135deg, #059669, #10b981); color: #ffffff; border: none; border-radius: 50px; padding: 9px 15px; display: flex; align-items: center; gap: 8px; box-shadow: 0 6px 20px rgba(5, 150, 105, 0.45); cursor: grab; z-index: 99990; font-weight: 700; font-size: 14px; touch-action: none; user-select: none;">
+    <span style="font-size: 19px; background: #ffffff; border-radius: 50%; width: 28px; height: 28px; display: flex; align-items: center; justify-content: center; pointer-events: none;">🤖</span>
+    <span style="pointer-events: none;">CSKH</span>
+  </button>
 
+  <!-- KHUNG CHAT BOT AI -->
+  <div id="cskh-chat-window" style="display: none; position: fixed; bottom: 140px; right: 14px; left: 14px; max-width: 380px; margin-left: auto; background: #ffffff; border-radius: 18px; box-shadow: 0 12px 35px rgba(0,0,0,0.28); z-index: 99995; overflow: hidden; border: 1px solid #e5e7eb; flex-direction: column;">
+    
+    <!-- Đầu khung chat -->
+    <div style="background: linear-gradient(135deg, #059669, #047857); color: #ffffff; padding: 14px 16px; display: flex; justify-content: space-between; align-items: center;">
+      <div style="display: flex; align-items: center; gap: 10px;">
+        <div style="width: 36px; height: 36px; background: #ffffff; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 20px;">🤖</div>
+        <div>
+          <div style="font-weight: 700; font-size: 15px;">Trợ lý TAXI PRO VN</div>
+          <div style="font-size: 11px; color: #d1fae5; display: flex; align-items: center; gap: 4px;">
+            <span style="width: 7px; height: 7px; background: #34d399; border-radius: 50%; display: inline-block;"></span> Trực tuyến 24/7
+          </div>
+        </div>
+      </div>
+      <button onclick="toggleCskhChat()" style="background: rgba(255,255,255,0.2); border: none; color: #ffffff; width: 28px; height: 28px; border-radius: 50%; font-size: 14px; cursor: pointer;">✕</button>
+    </div>
+
+    <!-- Nội dung tin nhắn -->
+    <div id="cskh-messages" style="height: 240px; overflow-y: auto; padding: 14px; background: #f9fafb; display: flex; flex-direction: column; gap: 10px; font-size: 13.5px;">
+      <div style="background: #ffffff; padding: 10px 14px; border-radius: 14px 14px 14px 4px; color: #1f2937; box-shadow: 0 1px 3px rgba(0,0,0,0.06); border: 1px solid #f3f4f6; max-width: 85%; line-height: 1.45;">
+        Xin chào bác tài! 👋 Bạn có thể kéo thả nút CSKH tới bất kỳ góc nào. Cần hỗ trợ gì bạn bấm chọn bên dưới nhé!
+      </div>
+    </div>
+
+    <!-- Các nút câu hỏi nhanh -->
+    <div style="padding: 8px 12px; background: #f3f4f6; display: flex; gap: 6px; overflow-x: auto; white-space: nowrap; border-top: 1px solid #e5e7eb;">
+      <button onclick="sendQuickAsk('Lỗi định vị GPS')" style="background: #ffffff; border: 1px solid #d1d5db; border-radius: 16px; padding: 5px 11px; font-size: 12px; color: #059669; font-weight: 600; cursor: pointer;">📍 Lỗi GPS</button>
+      <button onclick="sendQuickAsk('Cách cài ra màn hình')" style="background: #ffffff; border: 1px solid #d1d5db; border-radius: 16px; padding: 5px 11px; font-size: 12px; color: #059669; font-weight: 600; cursor: pointer;">📲 Cài App</button>
+      <button onclick="sendQuickAsk('Quên mật khẩu / Đổi máy')" style="background: #ffffff; border: 1px solid #d1d5db; border-radius: 16px; padding: 5px 11px; font-size: 12px; color: #059669; font-weight: 600; cursor: pointer;">🔑 Đổi máy</button>
+      <button onclick="sendQuickAsk('Tạo mã QR nhận tiền')" style="background: #ffffff; border: 1px solid #d1d5db; border-radius: 16px; padding: 5px 11px; font-size: 12px; color: #059669; font-weight: 600; cursor: pointer;">💳 Tạo QR</button>
+    </div>
+
+    <!-- Ô nhập tin nhắn -->
+    <div style="padding: 10px 12px; background: #ffffff; border-top: 1px solid #e5e7eb; display: flex; gap: 8px; align-items: center;">
+      <input id="cskh-input" type="text" placeholder="Nhập câu hỏi của bạn..." onkeypress="if(event.key==='Enter') sendCskhMessage()" style="flex: 1; border: 1px solid #d1d5db; border-radius: 20px; padding: 8px 14px; font-size: 13px; outline: none;">
+      <button onclick="sendCskhMessage()" style="background: #059669; color: #ffffff; border: none; border-radius: 50%; width: 34px; height: 34px; cursor: pointer; display: flex; align-items: center; justify-content: center; font-weight: bold;">➤</button>
+    </div>
+
+    <!-- Thanh liên hệ trực tiếp Admin -->
+    <a href="https://zalo.me/0358018500" target="_blank" style="display: block; text-align: center; background: #eff6ff; color: #1d4ed8; font-size: 12px; font-weight: 700; padding: 8px; text-decoration: none; border-top: 1px solid #dbeafe;">
+      💬 Nhắn tin Zalo trực tiếp với Admin hỗ trợ
+    </a>
+  </div>
+
+</div>
+
+<script>
+  (function() {
+    const btn = document.getElementById('cskh-float-btn');
+    if (!btn) return;
+
+    let isDragging = false;
+    let hasMoved = false;
+    let startX, startY, initialLeft, initialTop;
+
+    // Bắt đầu chạm / nhấn chuột
+    function onStart(e) {
+      const touch = e.type === 'touchstart' ? e.touches[0] : e;
+      const rect = btn.getBoundingClientRect();
+      
+      isDragging = true;
+      hasMoved = false;
+      startX = touch.clientX;
+      startY = touch.clientY;
+      initialLeft = rect.left;
+      initialTop = rect.top;
+
+      // Tắt hiệu ứng mượt khi đang kéo để nút bám sát ngón tay
+      btn.style.transition = 'none';
+      btn.style.bottom = 'auto';
+      btn.style.right = 'auto';
+      btn.style.left = initialLeft + 'px';
+      btn.style.top = initialTop + 'px';
+    }
+
+    // Đang di chuyển ngón tay / chuột
+    function onMove(e) {
+      if (!isDragging) return;
+      const touch = e.type === 'touchmove' ? e.touches[0] : e;
+      const dx = touch.clientX - startX;
+      const dy = touch.clientY - startY;
+
+      // Nếu dịch chuyển quá 5px thì tính là đang kéo (không phải bấm mở chat)
+      if (Math.abs(dx) > 5 || Math.abs(dy) > 5) {
+        hasMoved = true;
+        if (e.cancelable) e.preventDefault(); // Chặn cuộn trang khi đang kéo nút
+      }
+
+      if (hasMoved) {
+        let newLeft = initialLeft + dx;
+        let newTop = initialTop + dy;
+
+        // Giới hạn không cho kéo nút bay ra ngoài màn hình
+        const maxLeft = window.innerWidth - btn.offsetWidth - 8;
+        const maxTop = window.innerHeight - btn.offsetHeight - 8;
+        newLeft = Math.max(8, Math.min(newLeft, maxLeft));
+        newTop = Math.max(8, Math.min(newTop, maxTop));
+
+        btn.style.left = newLeft + 'px';
+        btn.style.top = newTop + 'px';
+      }
+    }
+
+    // Thả tay ra -> Tự động hít gọn vào cạnh trái hoặc phải màn hình
+    function onEnd() {
+      if (!isDragging) return;
+      isDragging = false;
+
+      if (hasMoved) {
+        const rect = btn.getBoundingClientRect();
+        const midScreen = window.innerWidth / 2;
+        btn.style.transition = 'left 0.25s ease-out';
+
+        if (rect.left + rect.width / 2 < midScreen) {
+          btn.style.left = '12px'; // Hít sang mép trái
+        } else {
+          btn.style.left = (window.innerWidth - btn.offsetWidth - 12) + 'px'; // Hít sang mép phải
+        }
+      } else {
+        // Nếu chỉ chạm nhẹ mà không kéo -> Mở/đóng khung chat
+        toggleCskhChat();
+      }
+    }
+
+    btn.addEventListener('touchstart', onStart, { passive: false });
+    window.addEventListener('touchmove', onMove, { passive: false });
+    window.addEventListener('touchend', onEnd);
+
+    btn.addEventListener('mousedown', onStart);
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onEnd);
+  })();
+
+  function toggleCskhChat() {
+    const win = document.getElementById('cskh-chat-window');
+    if (win) {
+      win.style.display = (win.style.display === 'none' || win.style.display === '') ? 'flex' : 'none';
+    }
+  }
+
+  function sendQuickAsk(text) {
+    document.getElementById('cskh-input').value = text;
+    sendCskhMessage();
+  }
+
+  function sendCskhMessage() {
+    const input = document.getElementById('cskh-input');
+    const msgBox = document.getElementById('cskh-messages');
+    const userText = input.value.trim();
+    if (!userText) return;
+
+    const userDiv = document.createElement('div');
+    userDiv.style.cssText = 'align-self: flex-end; background: #059669; color: #ffffff; padding: 9px 14px; border-radius: 14px 14px 4px 14px; max-width: 80%; line-height: 1.4;';
+    userDiv.textContent = userText;
+    msgBox.appendChild(userDiv);
+    input.value = '';
+    msgBox.scrollTop = msgBox.scrollHeight;
+
+    setTimeout(() => {
+      const q = userText.toLowerCase();
+      let reply = 'Cảm ơn bác tài đã nhắn tin! Hiện câu hỏi này cần Admin kiểm tra trực tiếp, bạn bấm vào dòng <b>"Nhắn tin Zalo trực tiếp với Admin"</b> ngay bên dưới để được hỗ trợ ngay nhé.';
+
+      if (q.includes('gps') || q.includes('định vị') || q.includes('vị trí') || q.includes('km')) {
+        reply = '📍 <b>Khắc phục lỗi GPS:</b><br>1. Bật Vị trí (GPS) trên điện thoại.<br>2. Mở app bằng trình duyệt Chrome hoặc Safari (không mở qua Zalo).<br>3. Cấp quyền <i>"Cho phép truy cập vị trí"</i> khi trình duyệt hỏi.';
+      } else if (q.includes('cài') || q.includes('màn hình') || q.includes('app')) {
+        reply = '📲 <b>Cách cài App toàn màn hình:</b><br>• <b>iPhone:</b> Mở link bằng Safari -> bấm nút <i>Chia sẻ (⍐)</i> -> chọn <i>"Thêm vào Màn hình chính"</i>.<br>• <b>Android:</b> Mở bằng Chrome -> bấm dấu <i>3 chấm (⋮)</i> -> chọn <i>"Cài đặt ứng dụng"</i>.';
+            } else if (q.includes('mật khẩu') || q.includes('đổi máy') || q.includes('sao lưu') || q.includes('dữ liệu')) {
+        reply = '🔑 <b>Chuyển dữ liệu & Mật khẩu:</b><br>Bạn vào mục <b>Hồ sơ & STK</b> ở góc dưới bên phải -> bấm nút <b>Sao lưu (Copy)</b> để lưu mã dữ liệu trước khi đổi sang điện thoại mới.';
+      } else if (q.includes('qr') || q.includes('ngân hàng') || q.includes('stk') || q.includes('tiền')) {
+        reply = '💳 <b>Cài đặt QR nhận tiền:</b><br>Vào mục <b>Hồ sơ & STK</b> -> chọn Ngân hàng, nhập đúng Số tài khoản và Tên không dấu -> bấm <b>Lưu hồ sơ</b>. Mã QR tự động sẽ hiện mỗi khi kết thúc cuốc xe.';
+      } else if (q.includes('chào') || q.includes('hello') || q.includes('hi')) {
+        reply = 'Chào bác tài! Chúc bạn vạn dặm bình an và đắt khách hôm nay nhé! 🚖💨';
+      }
+
+      const botDiv = document.createElement('div');
+      botDiv.style.cssText = 'align-self: flex-start; background: #ffffff; color: #1f2937; padding: 10px 14px; border-radius: 14px 14px 14px 4px; max-width: 85%; line-height: 1.45; box-shadow: 0 1px 3px rgba(0,0,0,0.06); border: 1px solid #f3f4f6;';
+      botDiv.innerHTML = reply;
+      msgBox.appendChild(botDiv);
+      msgBox.scrollTop = msgBox.scrollHeight;
+    }, 400);
+  }
+</script>
+<!-- KẾT THÚC: NÚT ROBOT CSKH KÉO THẢ & BOT HỖ TRỢ TỰ ĐỘNG -->
 </body>
 </html>
