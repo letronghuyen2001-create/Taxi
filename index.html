@@ -3012,5 +3012,48 @@ buildThanksMsg = function(custName, tripsCnt, isShortTrip){
   }
 </script>
 <!-- KẾT THÚC: NÚT ROBOT CSKH KÉO THẢ & BOT HỖ TRỢ TỰ ĐỘNG -->
+<!-- BẮT ĐẦU: GIỮ SÁNG MÀN HÌNH & TỰ KHÔI PHỤC GPS KHI QUAY LẠI APP -->
+<script>
+(function() {
+  let wakeLock = null;
+
+  // 1. Giữ màn hình luôn sáng khi đang mở app (tránh tự khóa màn hình làm ngắt GPS)
+  async function requestWakeLock() {
+    try {
+      if ('wakeLock' in navigator) {
+        wakeLock = await navigator.wakeLock.request('screen');
+      }
+    } catch (err) {
+      console.log('WakeLock chưa kích hoạt:', err);
+    }
+  }
+
+  // Kích hoạt giữ sáng ngay khi người dùng chạm vào màn hình lần đầu
+  document.addEventListener('click', () => {
+    if (!wakeLock) requestWakeLock();
+  }, { once: true });
+
+  // 2. Khi thoát sang app khác rồi quay lại -> Tự động bật lại giữ sáng & ép cập nhật GPS ngay lập tức
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') {
+      requestWakeLock();
+      
+      // Ép trình duyệt lấy tọa độ mới nhất ngay khi quay lại màn hình
+      if ('geolocation' in navigator) {
+        navigator.geolocation.getCurrentPosition(
+          (pos) => {
+            // Kích hoạt sự kiện cập nhật vị trí nếu app đang lắng nghe
+            window.dispatchEvent(new CustomEvent('taxi_gps_resume', { detail: pos }));
+          },
+          (err) => console.warn('GPS resume err:', err),
+          { enableHighAccuracy: true, maximumAge: 0, timeout: 5000 }
+        );
+      }
+    }
+  });
+})();
+</script>
+<!-- KẾT THÚC: GIỮ SÁNG MÀN HÌNH & TỰ KHÔI PHỤC GPS -->
+
 </body>
 </html>
