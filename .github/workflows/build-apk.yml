@@ -21,6 +21,11 @@ jobs:
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
 
+      - name: Copy Web Assets
+        run: |
+          mkdir -p app/src/main/assets
+          cp index.html app/src/main/assets/
+
       - name: Build Android APK
         run: |
           gradle assembleDebug
