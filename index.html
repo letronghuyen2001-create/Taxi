@@ -2566,5 +2566,131 @@ buildThanksMsg = function(custName, tripsCnt, isShortTrip){
 })();
 
 </script>
+<!-- BẮT ĐẦU: BẢNG HƯỚNG DẪN & NÚT CÀI APP THÔNG MINH (IOS & ANDROID) -->
+<div id="smart-install-banner" style="display: none; position: fixed; bottom: 16px; left: 12px; right: 12px; background: #ffffff; border-radius: 16px; padding: 16px; box-shadow: 0 10px 30px rgba(0,0,0,0.22); z-index: 99999; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; border: 1px solid #e5e7eb; animation: slideUpSmartBanner 0.4s ease-out;">
+  
+  <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 12px;">
+    <div style="display: flex; align-items: center; gap: 12px;">
+      <div style="width: 44px; height: 44px; background: #059669; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 24px; flex-shrink: 0;">
+        🚖
+      </div>
+      <div>
+        <div style="font-weight: 700; font-size: 15px; color: #111827; margin-bottom: 3px;">Cài đặt TAXI PRO VN</div>
+        <div style="font-size: 13px; color: #4b5563; line-height: 1.4;">
+          Mở toàn màn hình đẹp như App và định vị GPS chuẩn nhất.
+        </div>
+      </div>
+    </div>
+    <button onclick="dismissSmartBanner()" style="background: #f3f4f6; border: none; border-radius: 50%; width: 28px; height: 28px; font-size: 14px; color: #6b7280; cursor: pointer; flex-shrink: 0; display: flex; align-items: center; justify-content: center;">✕</button>
+  </div>
+
+  <!-- NỘI DUNG DÀNH RIÊNG CHO IPHONE (IOS) -->
+  <div id="ios-guide-box" style="display: none; margin-top: 12px; padding: 10px 12px; background: #f0fdf4; border-radius: 10px; font-size: 13px; color: #166534; line-height: 1.6; border: 1px solid #bbf7d0;">
+    <div>1. Bấm biểu tượng <b>Chia sẻ</b> <span style="display: inline-block; padding: 1px 6px; background: #fff; border: 1px solid #d1d5db; border-radius: 5px; font-weight: bold; color: #0284c7;">⍐</span> ở thanh dưới cùng.</div>
+    <div>2. Kéo xuống chọn <b>"Thêm vào Màn hình chính"</b> <span style="display: inline-block; padding: 1px 6px; background: #fff; border: 1px solid #d1d5db; border-radius: 5px; font-weight: bold;">＋</span></div>
+  </div>
+
+  <!-- NỘI DUNG DÀNH RIÊNG CHO ANDROID -->
+  <div id="android-guide-box" style="display: none; margin-top: 12px;">
+    <!-- Nút cài 1 chạm (Hiện khi web có đủ file manifest.json & service-worker) -->
+    <button id="android-install-btn" style="display: none; width: 100%; background: #059669; color: #ffffff; border: none; border-radius: 10px; padding: 12px; font-size: 14px; font-weight: 700; cursor: pointer; box-shadow: 0 4px 12px rgba(5, 150, 105, 0.3);">
+      📲 Cài đặt ứng dụng ngay
+    </button>
+    
+    <!-- Hướng dẫn dự phòng (Hiện nếu trình duyệt chưa hỗ trợ nút cài 1 chạm) -->
+    <div id="android-manual-guide" style="display: none; padding: 10px 12px; background: #f0fdf4; border-radius: 10px; font-size: 13px; color: #166534; line-height: 1.6; border: 1px solid #bbf7d0;">
+      <div>1. Bấm biểu tượng <b>3 chấm (⋮)</b> ở góc trên bên phải trình duyệt.</div>
+      <div>2. Chọn <b>"Cài đặt ứng dụng"</b> hoặc <b>"Thêm vào Màn hình chính"</b>.</div>
+    </div>
+  </div>
+
+</div>
+
+<style>
+  @keyframes slideUpSmartBanner {
+    from { transform: translateY(120%); opacity: 0; }
+    to { transform: translateY(0); opacity: 1; }
+  }
+</style>
+
+<script>
+  (function() {
+    const userAgent = window.navigator.userAgent.toLowerCase();
+    const isIos = /iphone|ipad|ipod/.test(userAgent);
+    const isAndroid = /android/.test(userAgent);
+    
+    // Kiểm tra xem app đã được cài và mở ở chế độ toàn màn hình chưa
+    const isStandalone = window.matchMedia('(display-mode: standalone)').matches || 
+                         (('standalone' in window.navigator) && window.navigator.standalone);
+    
+    // Kiểm tra người dùng đã tắt thông báo trong phiên này chưa
+    const isDismissed = sessionStorage.getItem('smartBannerDismissed');
+
+    if (isStandalone || isDismissed) return;
+
+    const banner = document.getElementById('smart-install-banner');
+    const iosBox = document.getElementById('ios-guide-box');
+    const androidBox = document.getElementById('android-guide-box');
+    const androidInstallBtn = document.getElementById('android-install-btn');
+    const androidManualGuide = document.getElementById('android-manual-guide');
+
+    // 1. XỬ LÝ CHO IPHONE / IPAD
+    if (isIos) {
+      setTimeout(() => {
+        iosBox.style.display = 'block';
+        banner.style.display = 'block';
+      }, 1500);
+    }
+
+    // 2. XỬ LÝ CHO ANDROID
+    if (isAndroid) {
+      let deferredPrompt = null;
+
+      // Bắt sự kiện cài đặt gốc của trình duyệt Chrome/Cốc Cốc trên Android
+      window.addEventListener('beforeinstallprompt', (e) => {
+        e.preventDefault();
+        deferredPrompt = e;
+        
+        // Hiện nút bấm cài đặt 1 chạm
+        androidBox.style.display = 'block';
+        androidInstallBtn.style.display = 'block';
+        androidManualGuide.style.display = 'none';
+        banner.style.display = 'block';
+      });
+
+      // Xử lý khi người dùng bấm nút "Cài đặt ứng dụng ngay"
+      androidInstallBtn.addEventListener('click', async () => {
+        if (deferredPrompt) {
+          deferredPrompt.prompt();
+          const { outcome } = await deferredPrompt.userChoice;
+          if (outcome === 'accepted') {
+            banner.style.display = 'none';
+          }
+          deferredPrompt = null;
+        }
+      });
+
+      // Nếu sau 2.5 giây trình duyệt không kích hoạt nút 1 chạm (do thiếu manifest/service-worker hoặc dùng trình duyệt lạ)
+      // -> Tự động hiện hướng dẫn bấm dấu 3 chấm để người dùng không bị hụt hẫng
+      setTimeout(() => {
+        if (!deferredPrompt && !isDismissed) {
+          androidBox.style.display = 'block';
+          androidManualGuide.style.display = 'block';
+          banner.style.display = 'block';
+        }
+      }, 2500);
+    }
+  })();
+
+  function dismissSmartBanner() {
+    const banner = document.getElementById('smart-install-banner');
+    if (banner) {
+      banner.style.display = 'none';
+      sessionStorage.setItem('smartBannerDismissed', 'true');
+    }
+  }
+</script>
+<!-- KẾT THÚC: BẢNG HƯỚNG DẪN & NÚT CÀI APP THÔNG MINH -->
+
 </body>
 </html>
