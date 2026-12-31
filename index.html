@@ -4048,6 +4048,75 @@ window.searchDropoffPoint = async function() {
     box.appendChild(lblBtn);
   };
 })();
+(function(){
+  var _prevAvFix2 = openDriverProfileModal;
+  openDriverProfileModal = function(){
+    _prevAvFix2();
+    var box = document.getElementById('avUploadBox');
+    if(!box) return;
+    box.innerHTML = '';
+
+    var avWrap = htm('div',{css:'width:76px;height:76px;border-radius:50%;border:2.5px solid #00b14f;margin:0 auto 8px;overflow:hidden;display:flex;align-items:center;justify-content:center;background:#f0fdf4;font-size:38px'});
+    function drawAv(){
+      var v = driverCfg.avatar || '🚖';
+      if(v.indexOf('data:image') === 0 || v.indexOf('http') === 0){
+        avWrap.innerHTML = '<img src="'+v+'" style="width:100%;height:100%;object-fit:cover">';
+      }else{
+        avWrap.textContent = v;
+      }
+      var hImg = document.getElementById('hdrAvImg');
+      if(hImg && (v.indexOf('data:image')===0 || v.indexOf('http')===0)) hImg.src = v;
+    }
+    drawAv();
+    box.appendChild(avWrap);
+
+    // 1. Chọn nhanh 8 biểu tượng Avatar 1 chạm (Chạy mượt 100% trên mọi APK)
+    var icoRow = htm('div',{css:'display:flex;justify-content:center;gap:6px;margin-bottom:8px;flex-wrap:wrap'});
+    ['🚖','👨‍✈️','🚘','SUV','💎','🏆','🇻🇳','⭐'].forEach(function(ic){
+      icoRow.appendChild(htm('button',{type:'button',css:'width:32px;height:32px;border:1.5px solid #cbd5e1;border-radius:50%;background:#fff;font-size:16px;cursor:pointer',txt:ic,clk:function(){
+        driverCfg.avatar = ic;
+        setStore('tx_driver', driverCfg);
+        drawAv();
+      }}));
+    });
+    box.appendChild(icoRow);
+
+    // 2. Nút dán link ảnh hoặc chọn tệp từ Chrome
+    var btnRow = htm('div',{css:'display:flex;gap:6px;justify-content:center'});
+    btnRow.appendChild(htm('button',{type:'button',cls:'btn btn-b',css:'padding:6px 10px;font-size:11px',txt:'🔗 Dán link ảnh',clk:function(){
+      var u = prompt('Dán đường dẫn ảnh (https://...) của bạn vào đây:');
+      if(u && u.trim()){
+        driverCfg.avatar = u.trim();
+        setStore('tx_driver', driverCfg);
+        drawAv();
+      }
+    }}));
+
+    var lblBtn = htm('label',{css:'position:relative;display:inline-block;background:#e2e8f0;color:#334155;padding:6px 10px;border-radius:10px;font-size:11px;font-weight:700;cursor:pointer;overflow:hidden'},['📁 Chọn tệp (Web)']);
+    var fInp = htm('input',{type:'file',accept:'image/*',css:'position:absolute;inset:0;opacity:0;width:100%;height:100%'});
+    fInp.onchange = function(e){
+      var file = e.target.files && e.target.files[0];
+      if(!file) return;
+      var reader = new FileReader();
+      reader.onload = function(ev){
+        var img = new Image();
+        img.onload = function(){
+          var cvs = document.createElement('canvas'); cvs.width = 180; cvs.height = 180;
+          var ctx = cvs.getContext('2d'), minS = Math.min(img.width, img.height);
+          ctx.drawImage(img, (img.width-minS)/2, (img.height-minS)/2, minS, minS, 0, 0, 180, 180);
+          driverCfg.avatar = cvs.toDataURL('image/jpeg', 0.8);
+          setStore('tx_driver', driverCfg);
+          drawAv();
+        };
+        img.src = ev.target.result;
+      };
+      reader.readAsDataURL(file);
+    };
+    lblBtn.appendChild(fInp);
+    btnRow.appendChild(lblBtn);
+    box.appendChild(btnRow);
+  };
+})();
 
 </script>
 
