@@ -3089,57 +3089,121 @@ buildThanksMsg = function(custName, tripsCnt, isShortTrip){
     bar.style.display = isTripActive ? 'block' : 'none';
   }
 
-  // 2. HÀM TÌM KIẾM ĐIỂM TRẢ & ĐƯA LÊN BẢN ĐỒ NGAY TRONG APP
-  window.searchDropoffPoint = async function() {
-    const input = document.getElementById('dropoff-input');
-    const statusEl = document.getElementById('dropoff-status');
-    const query = input.value.trim();
-    if (!query) return;
+ // 2. HÀM TÌM KIẾM ĐIỂM TRẢ (GPS TOÀN QUỐC + PHOTON API + KÉO THẢ GHIM + CHẠM BẢN ĐỒ)
+window.updateDropoffMarkerAndStorage = function(lat, lon, labelName) {
+    const statusEl = document.getElementById('tx-dropoff-status') || document.querySelector('[id*="dropoff"][id*="status"]');
+    const displayLabel = labelName || ('Điểm đã ghim (' + lat.toFixed(5) + ', ' + lon.toFixed(5) + ')');
 
-    statusEl.style.display = 'block';
-    statusEl.style.color = '#0284c7';
-    statusEl.innerHTML = '⏳ Đang tìm tọa độ điểm trả...';
+    localStorage.setItem('tx_current_dropoff', JSON.stringify({
+        lat: lat,
+        lon: lon,
+        lng: lon,
+        name: displayLabel
+    }));
+
+    if (statusEl) {
+        statusEl.style.display = 'block';
+        statusEl.style.color = '#16a34a';
+        statusEl.innerHTML = '📍 <b>' + displayLabel + '</b><br><small style="color:#475569">💡 Kéo ghim đỏ trên bản đồ để chỉnh lại cho chuẩn từng mét</small>';
+    }
+
+    if (window.L && window.map && typeof window.map.setView === 'function') {
+        if (window._dropoffMarker) {
+            window._dropoffMarker.setLatLng(Array.of(lat, lon));
+        } else {
+            const svgPin = '<svg viewBox="0 0 24 36" width="32" height="48"><path fill="#dc2626" stroke="#ffffff" stroke-width="2" d="M12 1C6.48 1 2 5.48 2 11c0 7.5 10 23 10 23s10-15.5 10-23c0-5.52-4.48-10-10-10z"/><circle fill="#ffffff" cx="12" cy="11" r="4"/></svg>';
+            const redIcon = L.divIcon({
+                html: svgPin,
+                className: '',
+                iconSize: Array.of(32, 48),
+                iconAnchor: Array.of(16, 48),
+                popupAnchor: Array.of(0, -45)
+            });
+
+            window._dropoffMarker = L.marker(Array.of(lat, lon), {
+                draggable: true,
+                icon: redIcon
+            }).addTo(window.map);
+
+            window._dropoffMarker.on('dragend', function(e) {
+                const pos = e.target.getLatLng();
+                window.updateDropoffMarkerAndStorage(pos.lat, pos.lng, 'Vị trí đã chỉnh tay');
+            });
+        }
+        window._dropoffMarker.bindPopup('<b>Điểm trả:</b> ' + displayLabel).openPopup();
+    }
+};
+(function initMapClickPin() {
+    const checkMap = setInterval(function() {
+        if (window.L && window.map && typeof window.map.on === 'function' && !window._hasClickPinEvent) {
+            window._hasClickPinEvent = true;
+            window.map.on('click', function(e) {
+                window.updateDropoffMarkerAndStorage(e.latlng.lat, e.latlng.lng, 'Điểm chạm trên bản đồ');
+            });
+            clearInterval(checkMap);
+        }
+    }, 1000);
+})();
+
+window.searchDropoffPoint = async function() {
+    const input = document.getElementById('tx-dropoff-input') || document.querySelector('input[placeholder*="Bệnh viện"], input[placeholder*="trả"]');
+    const statusEl = document.getElementById('tx-dropoff-status') || document.querySelector('[id*="dropoff"][id*="status"]');
+    if (!input) return;
+
+    const query = input.value.trim();
+    if (!query) {
+        alert("Vui lòng nhập tên địa điểm hoặc chạm thẳng lên bản đồ!");
+        return;
+    }
+
+    if (statusEl) {
+        statusEl.style.display = 'block';
+        statusEl.style.color = '#0284c7';
+        statusEl.innerHTML = '⏳ Đang tìm tọa độ địa điểm...';
+    }
+
+    const gmapsBase = 'https://google.com';
+    const gmapsFallbackUrl = gmapsBase + encodeURIComponent(query) + '&travelmode=driving';
 
     try {
-      // Gọi API bản đồ miễn phí Nominatim (OpenStreetMap) tìm địa điểm tại Việt Nam
-      const url = `https://openstreetmap.org{encodeURIComponent(query)}`;
-      const res = await fetch(url);
-      const data = await res.json();
-
-      if (data && data.length > 0) {
-        const place = data[0];
-        const lat = parseFloat(place.lat);
-        const lon = parseFloat(place.lon);
-        const shortName = place.display_name.split(',').slice(0, 3).join(',');
-
-        statusEl.style.color = '#059669';
-        statusEl.innerHTML = `✅ Đã ghim điểm trả: <b>${shortName}</b>`;
-        localStorage.setItem('tx_current_dropoff', JSON.stringify({ name: shortName, lat, lon }));
-
-        // Tự động điều khiển bản đồ Leaflet nếu app đang dùng Leaflet
-        if (window.L && window.map && typeof window.map.setView === 'function') {
-          if (window._dropoffMarker) window.map.removeLayer(window._dropoffMarker);
-          window._dropoffMarker = L.marker([lat, lon]).addTo(window.map).bindPopup('🏁 Điểm trả: ' + shortName).openPopup();
-          window.map.setView([lat, lon], 15);
-        } else {
-          // Nếu biến map nằm ẩn, tận dụng luôn ô "Tìm nhanh địa điểm" có sẵn của app để hiển thị
-          const mainSearchInput = document.querySelector('input[placeholder*="Tìm nhanh địa điểm"]');
-          if (mainSearchInput) {
-            mainSearchInput.value = query;
-            mainSearchInput.dispatchEvent(new Event('input', { bubbles: true }));
-            const searchBtn = mainSearchInput.parentElement.querySelector('button');
-            if (searchBtn) searchBtn.click();
-          }
+        const photonBase = 'https://' + 'photon.komoot.io/api/?q=';
+        let url = photonBase + encodeURIComponent(query) + '&limit=5';
+        
+        if (window.map && typeof window.map.getCenter === 'function') {
+            const c = window.map.getCenter();
+            if (c && c.lat !== 0 && c.lng !== 0) {
+                url += '&lat=' + c.lat + '&lon=' + c.lng;
+            }
         }
-      } else {
-        statusEl.style.color = '#dc2626';
-        statusEl.innerHTML = '❌ Không tìm thấy địa điểm này, thử gõ thêm tên huyện/tỉnh.';
-      }
+
+        const res = await fetch(url);
+        const data = await res.json();
+
+        if (data && data.features && data.features.length > 0) {
+            const place = data.features[0];
+            const lon = place.geometry.coordinates[0];
+            const lat = place.geometry.coordinates[1];
+            const props = place.properties || {};
+            const fullName = [props.name, props.street, props.district, props.city || props.state].filter(Boolean).join(', ') || query;
+
+            if (window.map && typeof window.map.setView === 'function') {
+                window.map.setView(Array.of(lat, lon), 16);
+            }
+            window.updateDropoffMarkerAndStorage(lat, lon, fullName);
+        } else {
+            localStorage.setItem('tx_current_dropoff', JSON.stringify({ query: query, name: query }));
+            if (statusEl) {
+                statusEl.style.color = '#d97706';
+                statusEl.innerHTML = '⚠️ Không thấy trên bản đồ nhỏ. Mở thẳng <a href="' + gmapsFallbackUrl + '" target="_blank" style="color:#0284c7;font-weight:bold;text-decoration:underline;">Google Maps dẫn đường tới "' + query + '"</a>';
+            }
+        }
     } catch (e) {
-      statusEl.style.color = '#dc2626';
-      statusEl.innerHTML = '⚠️ Lỗi mạng khi tìm điểm trả.';
+        if (statusEl) {
+            statusEl.style.color = '#dc2626';
+            statusEl.innerHTML = '⚠️ Kết nối yếu. <a href="' + gmapsFallbackUrl + '" target="_blank" style="color:#0284c7;font-weight:bold;text-decoration:underline;">Bấm vào đây để mở Google Maps</a>';
+        }
     }
-  };
+};
 
   // 3. HỘP ĐEN LƯU TRỮ DỮ LIỆU CUỐC XE LIÊN TỤC & CHỈ XÓA KHI BẤM "KẾT THÚC"
   function saveTripBlackbox() {
@@ -3210,6 +3274,500 @@ buildThanksMsg = function(custName, tripsCnt, isShortTrip){
 })();
 </script>
 <!-- KẾT THÚC: Ô TÌM ĐIỂM TRẢ KHÁCH & HỘP ĐEN CHỐNG MẤT DỮ LIỆU CUỐC XE -->
+<!-- BẮT ĐẦU: TỰ ĐỘNG KHÓA MÃ GIẢM GIÁ SAU KHI ĐÃ SỬ DỤNG 1 LẦN -->
+<script>
+(function() {
+  const USED_PROMO_KEY = 'tx_used_promos_list';
+  let pendingPromoCode = null;
+
+  function getUsedPromos() {
+    try {
+      return JSON.parse(localStorage.getItem(USED_PROMO_KEY)) || [];
+    } catch (e) {
+      return [];
+    }
+  }
+
+  function markPromoAsUsed(code) {
+    if (!code) return;
+    const cleanCode = code.trim().toUpperCase();
+    const list = getUsedPromos();
+    if (!list.includes(cleanCode)) {
+      list.push(cleanCode);
+      localStorage.setItem(USED_PROMO_KEY, JSON.stringify(list));
+    }
+  }
+
+  // 1. Theo dõi ô nhập mã giảm giá trên màn hình
+  document.addEventListener('input', function(e) {
+    const el = e.target;
+    if (el && el.tagName === 'INPUT') {
+      const ph = (el.placeholder || '').toLowerCase();
+      const id = (el.id || '').toLowerCase();
+      if (ph.includes('mã') || ph.includes('giảm giá') || ph.includes('promo') || id.includes('promo') || id.includes('coupon')) {
+        const val = el.value.trim().toUpperCase();
+        const usedList = getUsedPromos();
+
+        // Nếu mã này đã từng dùng rồi -> Xóa ngay và báo hết lượt
+        if (val && usedList.includes(val)) {
+          el.value = '';
+          pendingPromoCode = null;
+          alert(`❌ Mã "${val}" đã được sử dụng và hết hiệu lực!`);
+        } else {
+          pendingPromoCode = val;
+        }
+      }
+    }
+  }, true);
+
+  // 2. Khi bấm nút "Kết thúc" hoặc "Xác nhận thanh toán" -> Chính thức khóa vĩnh viễn mã vừa áp dụng
+  document.addEventListener('click', function(e) {
+    const btn = e.target.closest('button');
+    if (!btn) return;
+    const btnText = (btn.innerText || '').toLowerCase();
+
+    if (btnText.includes('kết thúc') || btnText.includes('xác nhận') || btnText.includes('hoàn tất')) {
+      if (pendingPromoCode) {
+        markPromoAsUsed(pendingPromoCode);
+        pendingPromoCode = null;
+      }
+    }
+  }, true);
+})();
+</script>
+<!-- KẾT THÚC: TỰ ĐỘNG KHÓA MÃ GIẢM GIÁ SAU KHI ĐÃ SỬ DỤNG -->
+
+<!-- PHÓNG TO BẢN ĐỒ ĐỒNG HỒ GPS TẠI CHỖ (ĐÃ ĐỒNG BỘ TỌA ĐỘ & GHIM ĐỎ) -->
+<style>
+  .tx-gps-map-fullscreen {
+    position: fixed !important;
+    top: 0 !important;
+    left: 0 !important;
+    width: 100vw !important;
+    height: 100vh !important;
+    z-index: 99998 !important;
+    border-radius: 0 !important;
+    margin: 0 !important;
+  }
+  #tx-fs-map-toolbar {
+    display: none;
+    position: fixed;
+    top: 12px;
+    left: 12px;
+    right: 12px;
+    z-index: 99999;
+    background: #ffffff;
+    padding: 8px;
+    border-radius: 12px;
+    box-shadow: 0 4px 16px rgba(0,0,0,0.25);
+    gap: 6px;
+    align-items: center;
+  }
+  #tx-fs-map-footer {
+    display: none;
+    position: fixed;
+    bottom: 20px;
+    left: 16px;
+    right: 16px;
+    z-index: 99999;
+  }
+</style>
+
+<div id="tx-fs-map-toolbar">
+  <input id="tx-fs-search-input" type="text" placeholder="Gõ điểm trả hoặc chạm bản đồ để ghim..." style="flex:1;padding:8px 10px;border:1px solid #cbd5e1;border-radius:8px;font-size:14px;outline:none;">
+  <button id="tx-fs-search-btn" type="button" style="background:#0284c7;color:#fff;border:none;padding:8px 12px;border-radius:8px;font-weight:bold;font-size:13px;">Tìm</button>
+  <button id="tx-fs-close-btn" type="button" style="background:#ef4444;color:#fff;border:none;padding:8px 12px;border-radius:8px;font-weight:bold;font-size:13px;">✕</button>
+</div>
+
+<div id="tx-fs-map-footer">
+  <button id="tx-fs-confirm-btn" type="button" style="width:100%;background:#16a34a;color:#fff;border:none;padding:14px;border-radius:12px;font-weight:bold;font-size:15px;box-shadow:0 4px 12px rgba(22,163,74,0.4);">✓ XÁC NHẬN GHIM & THU NHỎ BẢN ĐỒ</button>
+</div>
+
+<script>
+(function() {
+  let activeMapEl = null;
+
+  // Tìm đúng đối tượng bản đồ Leaflet của màn hình Đồng hồ GPS
+  function getActiveLeafletMap() {
+    if (window.gpsMap && typeof window.gpsMap.setView === 'function') return window.gpsMap;
+    if (window.meterMap && typeof window.meterMap.setView === 'function') return window.meterMap;
+    if (window.map && typeof window.map.setView === 'function') return window.map;
+    for (let k in window) {
+      try {
+        if (window[k] && window[k]._container && window[k]._container.classList && window[k]._container.classList.contains('tx-gps-map-fullscreen')) {
+          return window[k];
+        }
+      } catch (e) {}
+    }
+    return null;
+  }
+
+  function syncSavedDropoffToMap(targetMap) {
+    if (!targetMap) return;
+    targetMap.invalidateSize();
+    try {
+      const saved = JSON.parse(localStorage.getItem('tx_current_dropoff') || 'null');
+      if (saved && saved.lat && (saved.lon || saved.lng)) {
+        const lat = parseFloat(saved.lat);
+        const lon = parseFloat(saved.lon || saved.lng);
+        targetMap.setView(Array.of(lat, lon), 16);
+
+        // Vẽ hoặc di chuyển ghim đỏ ngay trên bản đồ đang phóng to
+        if (window._fsDropoffPin) {
+          window._fsDropoffPin.setLatLng(Array.of(lat, lon));
+        } else if (window.L) {
+          const svgPin = '<svg viewBox="0 0 24 36" width="34" height="50"><path fill="#dc2626" stroke="#ffffff" stroke-width="2" d="M12 1C6.48 1 2 5.48 2 11c0 7.5 10 23 10 23s10-15.5 10-23c0-5.52-4.48-10-10-10z"/><circle fill="#ffffff" cx="12" cy="11" r="4"/></svg>';
+          const pinIcon = L.divIcon({
+            html: svgPin,
+            className: '',
+            iconSize: Array.of(34, 50),
+            iconAnchor: Array.of(17, 50),
+            popupAnchor: Array.of(0, -46)
+          });
+          window._fsDropoffPin = L.marker(Array.of(lat, lon), { draggable: true, icon: pinIcon }).addTo(targetMap);
+          window._fsDropoffPin.on('dragend', function(ev) {
+            const p = ev.target.getLatLng();
+            if (typeof window.updateDropoffMarkerAndStorage === 'function') {
+              window.updateDropoffMarkerAndStorage(p.lat, p.lng, 'Vị trí đã kéo chỉnh tay');
+            }
+          });
+        }
+        if (window._fsDropoffPin) {
+          window._fsDropoffPin.bindPopup('<b>Điểm trả:</b> ' + (saved.name || 'Vị trí đã chọn')).openPopup();
+        }
+      }
+    } catch (e) {}
+  }
+
+  function openInlineFullMap(mapEl) {
+    if (!mapEl) return;
+    activeMapEl = mapEl;
+    mapEl.classList.add('tx-gps-map-fullscreen');
+    document.getElementById('tx-fs-map-toolbar').style.display = 'flex';
+    document.getElementById('tx-fs-map-footer').style.display = 'block';
+
+    // Đồng bộ chữ từ ô tìm kiếm bên ngoài vào thanh tìm kiếm trên cùng
+    const mainInput = document.getElementById('tx-dropoff-input') || document.querySelector('input[placeholder*="Bệnh viện"], input[placeholder*="trả"]');
+    if (mainInput && mainInput.value) {
+      document.getElementById('tx-fs-search-input').value = mainInput.value;
+    }
+
+    setTimeout(function() {
+      const m = getActiveLeafletMap();
+      syncSavedDropoffToMap(m);
+      // Gắn sự kiện chạm bản đồ để dời ghim đỏ (chỉ gắn 1 lần)
+      if (m && !m._hasFsPinClick) {
+        m._hasFsPinClick = true;
+        m.on('click', function(ev) {
+          if (!activeMapEl) return;
+          if (typeof window.updateDropoffMarkerAndStorage === 'function') {
+            window.updateDropoffMarkerAndStorage(ev.latlng.lat, ev.latlng.lng, 'Điểm ghim trên bản đồ');
+          }
+          syncSavedDropoffToMap(m);
+        });
+      }
+    }, 250);
+  }
+
+  function closeInlineFullMap() {
+    if (activeMapEl) {
+      activeMapEl.classList.remove('tx-gps-map-fullscreen');
+      activeMapEl = null;
+    }
+    document.getElementById('tx-fs-map-toolbar').style.display = 'none';
+    document.getElementById('tx-fs-map-footer').style.display = 'none';
+
+    setTimeout(function() {
+      const m = getActiveLeafletMap();
+      if (m) m.invalidateSize();
+    }, 200);
+  }
+
+  // Chặn cú click đầu tiên khi bản đồ đang nhỏ để không làm lệch ghim vừa tìm
+  document.addEventListener('click', function(e) {
+    const mapContainer = e.target.closest('.leaflet-container');
+    if (mapContainer && !mapContainer.classList.contains('tx-gps-map-fullscreen')) {
+      if (mapContainer.clientHeight > 40 && mapContainer.clientHeight < 300) {
+        e.stopPropagation();
+        e.preventDefault();
+        openInlineFullMap(mapContainer);
+      }
+    }
+  }, true);
+
+  // Nút Tìm ngay trên thanh công cụ phóng to
+  document.getElementById('tx-fs-search-btn').addEventListener('click', async function() {
+    const val = document.getElementById('tx-fs-search-input').value.trim();
+    const mainInput = document.getElementById('tx-dropoff-input') || document.querySelector('input[placeholder*="Bệnh viện"], input[placeholder*="trả"]');
+    if (mainInput && val) mainInput.value = val;
+
+    if (typeof window.searchDropoffPoint === 'function') {
+      await window.searchDropoffPoint();
+      setTimeout(function() {
+        syncSavedDropoffToMap(getActiveLeafletMap());
+      }, 200);
+    }
+  });
+
+  document.getElementById('tx-fs-close-btn').addEventListener('click', closeInlineFullMap);
+  document.getElementById('tx-fs-confirm-btn').addEventListener('click', closeInlineFullMap);
+})();
+</script>
+<!-- MỞ THẲNG GOOGLE MAPS KHI BẤM NÚT CHỈ ĐƯỜNG -->
+<script>
+(function() {
+  let lastSearchedText = '';
+
+  document.addEventListener('click', function(e) {
+    const btn = e.target.closest('button');
+    if (!btn) return;
+    const btnText = (btn.innerText || '').trim();
+
+    // Bắt đúng nút "Chỉ đường" màu xanh cạnh ô nhập Điểm trả khách
+    if (btnText === 'Chỉ đường') {
+      const input = document.getElementById('tx-dropoff-input') || document.querySelector('input[placeholder*="Bệnh viện"], input[placeholder*="trả"]');
+      const query = input ? input.value.trim() : '';
+      if (!query) return;
+
+      let saved = null;
+      try {
+        saved = JSON.parse(localStorage.getItem('tx_current_dropoff') || 'null');
+      } catch (err) {}
+
+      // Nếu đã tìm thấy tọa độ/ghim trước đó (hoặc bấm Chỉ đường lần 2 cho cùng 1 điểm) -> Mở thẳng Google Maps
+      const hasCoordinates = saved && saved.lat && (saved.lon || saved.lng);
+      if (hasCoordinates && lastSearchedText === query) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        const lat = saved.lat;
+        const lon = saved.lon || saved.lng;
+        const navUrl = 'https://google.com' + lat + ',' + lon + '&travelmode=driving';
+        window.location.href = navUrl;
+        return;
+      }
+
+      // Lần bấm đầu tiên: Cho phép tìm trên bản đồ app, đồng thời hiện thêm nút mở thẳng Google Maps bên dưới
+      lastSearchedText = query;
+      setTimeout(function() {
+        const statusEl = document.getElementById('tx-dropoff-status') || document.querySelector('[id*="dropoff"][id*="status"]');
+        if (statusEl && !statusEl.querySelector('.tx-direct-gmaps-btn')) {
+          let currentSaved = null;
+          try { currentSaved = JSON.parse(localStorage.getItem('tx_current_dropoff') || 'null'); } catch (err) {}
+          const dest = (currentSaved && currentSaved.lat)
+            ? (currentSaved.lat + ',' + (currentSaved.lon || currentSaved.lng))
+            : encodeURIComponent(query);
+          const gmapsUrl = 'https://google.com' + dest + '&travelmode=driving';
+
+          const linkBtn = document.createElement('a');
+          linkBtn.className = 'tx-direct-gmaps-btn';
+          linkBtn.href = gmapsUrl;
+          linkBtn.target = '_blank';
+          linkBtn.style.cssText = 'display:inline-block;margin-top:6px;padding:6px 12px;background:#2563eb;color:#ffffff;border-radius:8px;font-weight:bold;font-size:13px;text-decoration:none;';
+          linkBtn.innerHTML = '🧭 Dẫn đường bằng Google Maps ngay';
+          statusEl.appendChild(document.createElement('br'));
+          statusEl.appendChild(linkBtn);
+        }
+      }, 600);
+    }
+  }, true);
+})();
+</script>
+<!-- MỞ KHÓA KHUNG CHỨA & HIỂN THỊ BẢN ĐỒ VỪA VẶN DƯỚI ĐIỂM TRẢ KHÁCH -->
+<style>
+  /* Mở khóa chiều cao khung trắng chứa Điểm trả khách + Bản đồ để không bao giờ bị cắt mất map */
+  #tx-dropoff-status,
+  .leaflet-container:not(.tx-gps-map-fullscreen) {
+    display: block !important;
+    visibility: visible !important;
+    opacity: 1 !important;
+  }
+
+  /* Ép thẻ cha bọc ngoài bản đồ tự giãn chiều cao theo nội dung bên trong */
+  div:has(> .leaflet-container:not(.tx-gps-map-fullscreen)),
+  div:has(#tx-dropoff-status) {
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+  }
+
+  /* Căn kích thước bản đồ nhỏ cao 220px gọn gàng ngay trên nút BẮT ĐẦU CUỐC MỚI */
+  .leaflet-container:not(.tx-gps-map-fullscreen) {
+    position: relative !important;
+    height: 220px !important;
+    min-height: 220px !important;
+    width: 100% !important;
+    border-radius: 12px !important;
+    margin-top: 8px !important;
+    margin-bottom: 10px !important;
+    border: 1.5px solid #cbd5e1 !important;
+    z-index: 1 !important;
+  }
+</style>
+
+<script>
+// Ép bản đồ vẽ lại khung hình ngay khi mở khóa chiều cao
+(function() {
+  function refreshMeterMap() {
+    if (window.map && typeof window.map.invalidateSize === 'function') {
+      window.map.invalidateSize();
+    }
+    for (let k in window) {
+      try {
+        if (window[k] && typeof window[k].invalidateSize === 'function') {
+          window[k].invalidateSize();
+        }
+      } catch (e) {}
+    }
+    window.dispatchEvent(new Event('resize'));
+  }
+  setTimeout(refreshMeterMap, 300);
+  setTimeout(refreshMeterMap, 1000);
+})();
+</script>
+<!-- CHUÔNG THÔNG BÁO NẰM GỌN BÊN TRONG KHUNG XANH -->
+<style>
+  #tx-bell-btn {
+    position: absolute;
+    top: 22px;
+    right: 112px;
+    width: 32px;
+    height: 32px;
+    background: rgba(255, 255, 255, 0.22);
+    border: 1px solid rgba(255, 255, 255, 0.4);
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    z-index: 50;
+    padding: 0;
+  }
+  #tx-bell-badge {
+    position: absolute;
+    top: 4px;
+    right: 5px;
+    width: 8px;
+    height: 8px;
+    background: #ef4444;
+    border: 1.5px solid #ffffff;
+    border-radius: 50%;
+  }
+  #tx-noti-modal {
+    display: none;
+    position: fixed;
+    top: 56px;
+    right: 14px;
+    width: 290px;
+    max-width: calc(100vw - 28px);
+    background: #ffffff;
+    border-radius: 16px;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.22);
+    z-index: 9999;
+    overflow: hidden;
+    border: 1px solid #e2e8f0;
+  }
+  .tx-noti-header {
+    background: #0d9488;
+    color: #ffffff;
+    padding: 12px 14px;
+    font-weight: bold;
+    font-size: 14px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .tx-noti-list {
+    max-height: 260px;
+    overflow-y: auto;
+    padding: 10px;
+  }
+  .tx-noti-item {
+    padding: 10px;
+    border-radius: 10px;
+    background: #f8fafc;
+    margin-bottom: 8px;
+    border-left: 3px solid #0ea5e9;
+  }
+  .tx-noti-item:last-child { margin-bottom: 0; }
+  .tx-noti-title { font-weight: bold; font-size: 13px; color: #0f172a; margin-bottom: 3px; }
+  .tx-noti-desc { font-size: 12px; color: #475569; line-height: 1.4; }
+  .tx-noti-time { font-size: 11px; color: #94a3b8; margin-top: 4px; }
+</style>
+
+<div id="tx-noti-modal">
+  <div class="tx-noti-header">
+    <span>🔔 Thông báo hệ thống</span>
+    <span id="tx-noti-close" style="cursor:pointer;padding:0 4px;">✕</span>
+  </div>
+  <div class="tx-noti-list">
+    <div class="tx-noti-item">
+      <div class="tx-noti-title">🎉 Cập nhật bản đồ & GPS mới</div>
+      <div class="tx-noti-desc">Đã nâng cấp tìm kiếm điểm trả toàn quốc và dẫn đường Google Maps.</div>
+      <div class="tx-noti-time">Hôm nay</div>
+    </div>
+    <div class="tx-noti-item" style="border-left-color:#16a34a;">
+      <div class="tx-noti-title">🚕 Chúc bác tài vạn dặm bình an!</div>
+      <div class="tx-noti-desc">Bật GPS liên tục để đồng hồ tính cước chính xác từng mét.</div>
+      <div class="tx-noti-time">Hệ thống TAXI PRO VN</div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function() {
+  const bellBtn = document.createElement('button');
+  bellBtn.id = 'tx-bell-btn';
+  bellBtn.type = 'button';
+  bellBtn.setAttribute('aria-label', 'Thông báo');
+  bellBtn.innerHTML = '<svg width="17" height="17" viewBox="0 0 24 24" fill="#ffffff"><path d="M12 22c1.1 0 2-.9 2-2h-4c0 1.1.9 2 2 2zm6-6v-5c0-3.07-1.63-5.64-4.5-6.32V4c0-.83-.67-1.5-1.5-1.5s-1.5.67-1.5 1.5v.68C7.64 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2z"/></svg><span id="tx-bell-badge"></span>';
+
+  // Tìm đúng cái khung màu xanh chứa chữ "Trợ lý tài xế thông minh"
+  const subTitle = Array.from(document.querySelectorAll('div, p, span')).find(el => (el.innerText || '').trim() === 'Trợ lý tài xế thông minh');
+  let greenBox = subTitle ? subTitle.parentElement : null;
+  while (greenBox && greenBox !== document.body && greenBox.offsetHeight < 120) {
+    greenBox = greenBox.parentElement;
+  }
+
+  if (greenBox && greenBox !== document.body) {
+    // Đặt chuông vào BÊN TRONG khung màu xanh ở góc trên bên phải
+    if (getComputedStyle(greenBox).position === 'static') {
+      greenBox.style.position = 'relative';
+    }
+    greenBox.appendChild(bellBtn);
+
+    // Dịch nhẹ nút "Bật vị trí" sang trái 38px để nhường chỗ cho chuông
+    const gpsBtn = Array.from(greenBox.querySelectorAll('button, div, span')).find(el => {
+      const t = (el.innerText || '').trim();
+      return el !== bellBtn && (t === 'Bật vị trí' || t === 'GPS Tốt');
+    });
+    if (gpsBtn) {
+      gpsBtn.style.marginRight = '38px';
+      gpsBtn.style.whiteSpace = 'nowrap';
+    }
+  }
+
+  const notiModal = document.getElementById('tx-noti-modal');
+  const closeBtn = document.getElementById('tx-noti-close');
+  const badge = document.getElementById('tx-bell-badge');
+
+  bellBtn.addEventListener('click', function(e) {
+    e.stopPropagation();
+    const isOpen = notiModal.style.display === 'block';
+    notiModal.style.display = isOpen ? 'none' : 'block';
+    if (!isOpen && badge) badge.style.display = 'none';
+  });
+
+  closeBtn.addEventListener('click', function() {
+    notiModal.style.display = 'none';
+  });
+
+  document.addEventListener('click', function(e) {
+    if (!notiModal.contains(e.target) && !bellBtn.contains(e.target)) {
+      notiModal.style.display = 'none';
+    }
+  });
+})();
+</script>
 
 </body>
 </html>
