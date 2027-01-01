@@ -1608,6 +1608,17 @@ BOTS.push(
   {n:'BOT Bạc Liêu (QL1A)',la:9.285,lo:105.715,f:35000},{n:'BOT Cà Mau (QL1A)',la:9.185,lo:105.165,f:35000},
   {n:'BOT T1 & T2 (QL91 Cần Thơ - An Giang)',la:10.245,lo:105.515,f:35000},{n:'BOT Cầu Vàm Cống (Đồng Tháp - Cần Thơ)',la:10.315,lo:105.485,f:40000}
 );
+function openShareAppModal(){
+  var url=window.location.href.split('?')[0];
+  var msg='Gửi bạn App TAXI PRO VN dùng chạy xe ghép / bao xe (Tính tiền GPS, Báo giá Zalo, VietQR, Sổ doanh thu & 76 Trạm BOT miễn phí):\n'
+    +'👉 '+url+'\n\n'
+    +'📲 Cách cài ra màn hình chính (5 giây):\n'
+    +'1. Mở link trên bằng trình duyệt Google Chrome (Android) hoặc Safari (iPhone).\n'
+    +'2. Bấm dấu 3 chấm (⋮) trên Chrome (hoặc nút Chia sẻ ⬆️ trên iPhone) ➔ chọn "Thêm vào màn hình chính".\n'
+    +'3. Mở App từ màn hình chính ➔ vào mục "Hồ sơ & STK" tự điền Tên, Biển số xe và Số tài khoản riêng của bạn nhé! 🚖';
+  if(navigator.clipboard) navigator.clipboard.writeText(msg);
+  appAlert('📤 Đã Copy Link & Hướng Dẫn','Đã sao chép trọn bộ link App kèm hướng dẫn cài đặt 5 giây! Bạn mở Zalo dán gửi cho đồng nghiệp nhé.');
+}
 
 </script>
 </body>
