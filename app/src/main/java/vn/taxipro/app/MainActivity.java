@@ -17,8 +17,6 @@ import android.webkit.WebViewClient;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 public class MainActivity extends AppCompatActivity {
     private static WebView webView;
@@ -82,12 +80,20 @@ public class MainActivity extends AppCompatActivity {
 
     public static void sendBankNotificationToWebView(String title, String text) {
         if (webView == null) return;
-        String full = (title + " " + text).replace("'", " ").replace("\n", " ");
+        String full = (title + " " + text).replace('\'', ' ').replace('\n', ' ').replace('\r', ' ');
         long amt = 0;
-        Matcher m = Pattern.compile("\\+\\s*([0-9.,]+)").matcher(full);
-        if (m.find()) {
-            String digits = m.group(1).replaceAll("[^0-9]", "");
-            if (!digits.isEmpty()) amt = Long.parseLong(digits);
+        int plusIdx = full.indexOf('+');
+        if (plusIdx != -1) {
+            StringBuilder sb = new StringBuilder();
+            for (int i = plusIdx + 1; i < full.length(); i++) {
+                char ch = full.charAt(i);
+                if (Character.isDigit(ch)) sb.append(ch);
+                else if (ch == '.' || ch == ',' || ch == ' ') continue;
+                else if (sb.length() > 0) break;
+            }
+            if (sb.length() > 0) {
+                try { amt = Long.parseLong(sb.toString()); } catch (Exception ignored) {}
+            }
         }
         final long finalAmt = amt;
         final String safeMsg = full.length() > 120 ? full.substring(0, 120) : full;
