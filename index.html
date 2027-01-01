@@ -1619,6 +1619,26 @@ function openShareAppModal(){
   if(navigator.clipboard) navigator.clipboard.writeText(msg);
   appAlert('📤 Đã Copy Link & Hướng Dẫn','Đã sao chép trọn bộ link App kèm hướng dẫn cài đặt 5 giây! Bạn mở Zalo dán gửi cho đồng nghiệp nhé.');
 }
+(function firstRunGuide(){
+  if(localStorage.getItem('tx_welcomed')) return;
+  setTimeout(function(){
+    document.getElementById('uiDlgT').textContent='🚖 Chào Mừng Đến Với TAXI PRO VN';
+    var m=document.getElementById('uiDlgM');m.innerHTML='';m.style.textAlign='left';m.style.fontSize='11.5px';m.style.lineHeight='1.55';
+    m.appendChild(htm('div',{css:'background:#f0fdf4;border:1px solid #86efac;border-radius:10px;padding:8px;margin-bottom:8px;color:#166534'},[
+      htm('b',{txt:'🔒 Cam kết bảo mật 100%:'}),
+      htm('div',{txt:'• Không yêu cầu mật khẩu, mã PIN, OTP hay đăng nhập ngân hàng.'}),
+      htm('div',{txt:'• Toàn bộ doanh thu & khách hàng lưu riêng trên máy của bạn.'})
+    ]));
+    m.appendChild(htm('b',{txt:'📋 3 bước thiết lập nhanh lần đầu:'}));
+    m.appendChild(htm('div',{txt:'1. Cấp quyền Vị trí (GPS) để đồng hồ tính km chuẩn.'}));
+    m.appendChild(htm('div',{txt:'2. Bật quyền Truy cập thông báo để tự động báo tiếng "Ting!" & chốt chuyến khi tiền về.'}));
+    m.appendChild(htm('div',{css:'margin-bottom:6px',txt:'3. Bấm nút bên dưới để nhập Tên, Biển số xe & Số tài khoản VietQR của riêng bạn.'}));
+    var b=document.getElementById('uiDlgB');b.innerHTML='';
+    b.appendChild(htm('button',{cls:'btn btn-o',txt:'Để sau',clk:function(){localStorage.setItem('tx_welcomed','1');document.getElementById('uiDlg').classList.remove('open');}}));
+    b.appendChild(htm('button',{cls:'btn btn-p',txt:'🪪 Cài Hồ Sơ & STK',clk:function(){localStorage.setItem('tx_welcomed','1');document.getElementById('uiDlg').classList.remove('open');if(window.openDriverProfileModal) openDriverProfileModal();}}));
+    document.getElementById('uiDlg').classList.add('open');
+  },700);
+})();
 
 </script>
 </body>
