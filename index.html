@@ -1639,7 +1639,17 @@ function openShareAppModal(){
     document.getElementById('uiDlg').classList.add('open');
   },700);
 })();
-
+window.onBankPaid=function(amt,msg){
+  var dm=document.getElementById('dropModal');
+  if(!dm||!dm.classList.contains('open')||payMethod!=='qr') return;
+  var req=parseFloat((document.getElementById('dmAmt').value||'0').replace(/\D/g,''))||0;
+  if(amt>0&&req>0&&amt>=req){
+    confirmDrop();
+    setTimeout(function(){
+      appAlert('💰 Đã Nhận Chuyển Khoản','Ngân hàng báo nhận +'+amt.toLocaleString('vi-VN')+'đ! Hệ thống đã tự động chốt chuyến & lưu doanh thu.');
+    },250);
+  }
+};
 </script>
 </body>
 </html>
