@@ -78,9 +78,9 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
-    public static void sendBankNotificationToWebView(String title, String text) {
+    public static void sendBankNotificationToWeb(String pkg, String title, String text) {
         if (webView == null) return;
-        String full = (title + " " + text).replace('\'', ' ').replace('\n', ' ').replace('\r', ' ');
+        String full = (pkg + " " + title + " " + text).replace('\'', ' ').replace('\n', ' ').replace('\r', ' ');
         long amt = 0;
         int plusIdx = full.indexOf('+');
         if (plusIdx != -1) {
